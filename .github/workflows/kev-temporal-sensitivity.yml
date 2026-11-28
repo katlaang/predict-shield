@@ -1,0 +1,72 @@
+name: KEV historical timing sensitivity (post-hoc)
+
+# This analyzes the already viewed holdout, never a new confirmatory test.
+on:
+  push:
+    branches:
+      - research/kev-temporal-sensitivity-20261128
+    paths:
+      - experiment-c/exploit-prediction/audit_temporal.py
+      - experiment-c/exploit-prediction/test_audit_temporal.py
+      - experiment-c/exploit-prediction/audits/TEMPORAL_SENSITIVITY_PLAN_20261128.md
+      - .github/workflows/kev-temporal-sensitivity.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: kev-temporal-sensitivity-20261128
+  cancel-in-progress: false
+
+jobs:
+  exploratory-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'pandas==2.3.3' 'pyarrow==21.0.0' 'numpy==2.3.4' 'scikit-learn==1.7.2'
+      - name: Audit contracts
+        working-directory: experiment-c/exploit-prediction
+        run: python -m unittest test_audit_temporal -v
+      - uses: actions/download-artifact@v4
+        with:
+          name: exploit-prediction-dataset
+          run-id: '46181290354'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/original-dataset
+      - name: Verify original data, frozen source and result hashes
+        working-directory: experiment-c/exploit-prediction
+        env:
+          DATASET: ${{ runner.temp }}/original-dataset
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          import os
+          import model
+          original=Path(os.environ['DATASET'])
+          fr=json.loads(Path('frozen/freeze.json').read_text())
+          assert fr['freeze_sha256']=='73d3c08ca777dbbb2cbfab391363f5683c158537261cba2c58570dbe31f278c3'
+          assert model.code_hashes()==fr['code_sha256'], 'registered source hashes changed'
+          assert model.data_hash(original)==fr['data_sha256'], 'original dataset differs from freeze'
+          assert Path('frozen/test-report.json').is_file()
+          PY
+      - name: Fit fixed exploratory models on corrected historical features
+        working-directory: experiment-c/exploit-prediction
+        run: |
+          set -euo pipefail
+          python audit_temporal.py --dataset "$RUNNER_TEMP/original-dataset" --out "$RUNNER_TEMP/sensitivity"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kev-forecast-posthoc-timing-ics-sensitivity
+          path: ${{ runner.temp }}/sensitivity/temporal-sensitivity-report.json
+          retention-days: 90
+          if-no-files-found: error
