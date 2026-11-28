@@ -139,7 +139,7 @@ def main():
         for filename,caption in figures
     )
     raw=raw.replace("## V. Results", "## V. Results\n\n"+rendered_figs,1)
-    md=mistune.create_markdown(plugins=["table","strikethrough","url"])
+    md=mistune.create_markdown(escape=False, plugins=["table","strikethrough","url"])
     body=md(raw)
     document=f'<!doctype html><html lang="en"><head><meta charset="utf-8"><style>{CSS}</style></head><body>{body}</body></html>'
     HTML(string=document,base_url=args.out.parent.as_uri()+"/").write_pdf(str(args.out))
