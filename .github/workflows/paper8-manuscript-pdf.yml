@@ -1,0 +1,50 @@
+name: Export Paper 8 measured research manuscript PDF
+
+on:
+  push:
+    branches:
+      - docs/paper8-pdf-export
+    paths:
+      - docs/publications/tools/render_research_manuscript.py
+      - .github/workflows/paper8-manuscript-pdf.yml
+      - docs/publications/PAPER_8_TELEMETRY_RELIABILITY_MANUSCRIPT_DRAFT.md
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  manuscript:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install reproducible document rendering dependencies
+        run: python -m pip install mistune==3.2.0 weasyprint==68.0 matplotlib==3.10.5 numpy==2.3.4
+      - uses: actions/download-artifact@v4
+        with:
+          name: paper8-telemetry-reliability-measured-report
+          run-id: '46203156885'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/paper8-evidence
+      - name: Generate manuscript and figures from real recorded evidence
+        run: |
+          set -euo pipefail
+          python docs/publications/tools/render_research_manuscript.py \
+            --markdown docs/publications/PAPER_8_TELEMETRY_RELIABILITY_MANUSCRIPT_DRAFT.md \
+            --report "$RUNNER_TEMP/paper8-evidence/experiment-report.json" \
+            --out "$RUNNER_TEMP/paper8-manuscript/Paper8_Telemetry_Reliability_Research_Draft.pdf"
+          test -s "$RUNNER_TEMP/paper8-manuscript/Paper8_Telemetry_Reliability_Research_Draft.pdf"
+      - name: Preserve publication PDF, original manuscript text and measured figures
+        uses: actions/upload-artifact@v4
+        with:
+          name: paper8-research-manuscript-pdf-and-figures
+          path: |
+            ${{ runner.temp }}/paper8-manuscript/*
+            docs/publications/PAPER_8_TELEMETRY_RELIABILITY_MANUSCRIPT_DRAFT.md
+          retention-days: 90
+          if-no-files-found: error
