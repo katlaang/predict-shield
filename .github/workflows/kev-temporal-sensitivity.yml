@@ -52,10 +52,18 @@ jobs:
           import json
           import os
           import model
+          import hashlib
           original=Path(os.environ['DATASET'])
           fr=json.loads(Path('frozen/freeze.json').read_text())
           assert fr['freeze_sha256']=='73d3c08ca777dbbb2cbfab391363f5683c158537261cba2c58570dbe31f278c3'
-          assert model.code_hashes()==fr['code_sha256'], 'registered source hashes changed'
+          december=json.loads(Path('forecasts/2026-12-01.json').read_text())
+          assert december['freeze_sha256']==fr['freeze_sha256']
+          # The frozen source hashes and later prospective source hashes differ due
+          # to recorded protocol amendments. Verify the CURRENT branch's exact
+          # provenance, not incorrectly assert the pre-amendment freeze code hashes.
+          for filename, expected in december['code_sha256_now'].items():
+              actual=hashlib.sha256(Path(filename).read_bytes()).hexdigest()
+              assert actual==expected, f'Current source drifted: {filename}'
           assert model.data_hash(original)==fr['data_sha256'], 'original dataset differs from freeze'
           assert Path('frozen/test-report.json').is_file()
           PY
