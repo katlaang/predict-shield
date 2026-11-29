@@ -24,8 +24,16 @@ for line in sys.stdin:
         novelty=float(v3.request_novelty(e,prof))
         structural=(10.0 if path not in prof["paths"] else
               sum(3.0 for k in params if path+"|"+k not in prof["fields"]))
-        print(json.dumps({"score":novelty,"structural":structural,
+        result={"score":novelty,"structural":structural,
           "value":max(0,novelty-structural),"alert":novelty>threshold,
-          "threshold":threshold,"version":freeze["freeze_sha256"]}),flush=True)
+          "threshold":threshold,"version":freeze["freeze_sha256"]}
+        if "response_status" in req:
+            e.status=int(req["response_status"])
+            e.body=req.get("response_body","")
+            shift=float(v3.response_shift(e,state["response_profiles"]))
+            result["response_shift"]=shift
+            result["response_alert"]=shift>float(state["thresholds"]["response_shift"])
+            result["response_threshold"]=float(state["thresholds"]["response_shift"])
+        print(json.dumps(result),flush=True)
     except Exception as e:
         print(json.dumps({"error":type(e).__name__,"message":str(e)}),flush=True)
