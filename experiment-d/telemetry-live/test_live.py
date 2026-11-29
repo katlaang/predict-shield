@@ -165,5 +165,22 @@ class Scoring(unittest.TestCase):
         self.assertEqual(res["by_condition"]["misattributed_one"]["AI_gate_runbook"]["success"], 3)
 
 
+class PostHoc(unittest.TestCase):
+    def test_tolerant_gate_admits_one_missing_node_only(self):
+        import time
+        import posthoc_live as ph
+        now = int(time.time() * 1000)
+        raw = [{"node": n, "http_status": 200, "payload": payload(n, epoch=now)} for n in lf.ENFORCERS]
+        cond = {"raw": raw, "request_start_epoch_ms": now - 50, "request_end_epoch_ms": now + 500}
+        self.assertTrue(ph.tolerant_gate(cond, None))
+        one = [dict(r) for r in raw]
+        one[1] = {"node": one[1]["node"], "http_status": None, "payload": None}
+        self.assertTrue(ph.tolerant_gate({**cond, "raw": one}, None))
+        two = [dict(r) for r in one]
+        two[2] = {"node": two[2]["node"], "http_status": None, "payload": None}
+        self.assertFalse(ph.tolerant_gate({**cond, "raw": two}, None))
+        self.assertFalse(ph.tolerant_gate(cond, (now + 10_000, now + 11_000)))
+
+
 if __name__ == "__main__":
     unittest.main()

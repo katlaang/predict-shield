@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       stage:
-        description: 'pilot, main, main-snapshot (amendment 1), or diagnose'
+        description: 'pilot, main, main-snapshot (amendment 1), diagnose, or posthoc'
         default: 'pilot'
 
 permissions:
@@ -30,7 +30,7 @@ jobs:
 
   physical:
     needs: unit-tests
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.stage != 'diagnose'
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.stage != 'diagnose' && github.event.inputs.stage != 'posthoc'
     runs-on: ubuntu-latest
     timeout-minutes: 200
     permissions:
@@ -169,5 +169,63 @@ jobs:
           git config user.email katlaang@users.noreply.github.com
           git add experiment-d/telemetry-live/diagnose_live.py experiment-d/telemetry-live/results/diagnose-main.json
           git commit -m "paper8: post hoc abstention diagnosis of the main run (run ${{ github.run_id }})"
+          git pull --rebase origin ${{ github.ref_name }}
+          git push origin HEAD:${{ github.ref_name }}
+
+  posthoc:
+    needs: unit-tests
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.stage == 'posthoc'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: read
+    defaults:
+      run:
+        working-directory: experiment-b/mechanism-lab
+    env:
+      PYTHONPATH: ${{ github.workspace }}/experiment-b/mechanism-lab:${{ github.workspace }}/experiment-d/telemetry-live:${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r ../requirements-ml.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: mechanism-scored-records
+          run-id: 44879497946
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/historical
+      - uses: actions/download-artifact@v4
+        with:
+          name: paper8-live-main-raw
+          run-id: 46206415037
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/main
+      - uses: actions/download-artifact@v4
+        with:
+          name: paper8-live-main-snapshot-raw
+          run-id: 46217029050
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/snapshot
+      - name: Rebuild the frozen model and run the read-only post hoc analyses
+        run: |
+          python train.py --records "$RUNNER_TEMP/historical/results/scored" --report /tmp/r.json --export-model "$RUNNER_TEMP/model.joblib"
+          H=$(sha256sum "$RUNNER_TEMP/model.joblib" | cut -d' ' -f1); echo "$H"
+          for pair in main:20261205 snapshot:20261206; do
+            name=${pair%%:*}; seed=${pair##*:}
+            test "$H" = "$(find $RUNNER_TEMP/$name -name model.sha256 -exec cat {} \; | head -1)"
+            REC=$(dirname "$(find "$RUNNER_TEMP/$name" -type d -name pre_action | head -1)")
+            VAR=$(dirname "$(find "$RUNNER_TEMP/$name" -name '*.json' -path '*variants*' | head -1)")
+            python ../../experiment-d/telemetry-live/posthoc_live.py --records "$REC" --variants "$VAR" \
+              --model "$RUNNER_TEMP/model.joblib" --model-sha256 "$H" --plan-seed "$seed" \
+              --output ../../experiment-d/telemetry-live/results/posthoc-$name.json
+          done
+          cd ../..
+          git config user.name katlaang
+          git config user.email katlaang@users.noreply.github.com
+          git add experiment-d/telemetry-live/posthoc_live.py experiment-d/telemetry-live/results/posthoc-main.json experiment-d/telemetry-live/results/posthoc-snapshot.json
+          git commit -m "paper8: post hoc read-only analyses of both studies (run ${{ github.run_id }})"
           git pull --rebase origin ${{ github.ref_name }}
           git push origin HEAD:${{ github.ref_name }}
