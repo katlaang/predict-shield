@@ -40,14 +40,13 @@ def run(evidence:Path,trace:Path,dest:Path,docroot="/juice-shop"):
                    sorted(exchanges,key=lambda x:x.t_send)[1:]):
         if b.t_send<a.t_recv:raise RuntimeError("Concurrent request windows; host correlation ambiguous")
     per=dvwa_lab.attribute(exchanges,syscalls)
-    if any(not calls for calls in per):
-        raise RuntimeError("At least one request lacks attributed host syscalls")
+    # A traced request can legitimately make no new execve/openat/connect calls.\n    # Preserve observed zero counts, but make limited telemetry coverage explicit.
     state=bundle["state"]
     raw=v3.evidence(exchanges,per,docroot,state,bundle["model"])
     cal=np.asarray(state["calibration"])
     result={"model_freeze":FREEZE,"trace_sha256":hashlib.sha256(trace.read_bytes()).hexdigest(),
       "trace_syscalls":len(syscalls),"docroot":docroot,"status":"measured_post_execution_only",
-      "results":[]}
+      "requests_with_no_attributed_syscalls":sum(not calls for calls in per),\n      "host_observation_caveat":"No syscall observed in a request window is not independently proven complete system coverage",\n      "results":[]}
     for i,e in enumerate(exchanges):
         ev=target[i]; row=raw[i]
         recorded=ev["request_window"].get("response_shift_header")
