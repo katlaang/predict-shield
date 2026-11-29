@@ -1,0 +1,103 @@
+"""Paired local Golden Trial. Never substitutes attacks attempted for exploit successes."""
+from __future__ import annotations
+import argparse,hashlib,json,time,uuid,urllib.request,urllib.error
+from pathlib import Path
+from .evidence import EvidenceStore,sha,canonical_request,event
+from .crs_audit import read
+from .oracles import challenge_delta
+URLS={"control":"http://127.0.0.1:18080","experimental":"http://127.0.0.1:18081"}
+APPS={"control":"http://127.0.0.1:19001","experimental":"http://127.0.0.1:19002"}
+def request(base,method,target,body,trial):
+    headers={"X-Trial-ID":trial,"User-Agent":"PS-Authorized-Lab/1.0","Accept":"application/json"}
+    if body:headers["Content-Type"]="application/json"
+    start=time.monotonic_ns()
+    req=urllib.request.Request(base+target,data=body or None,method=method,headers=headers)
+    try:
+        with urllib.request.urlopen(req,timeout=60) as r:
+            return r.status,r.read(),dict(r.headers),round((time.monotonic_ns()-start)/1e6,3)
+    except urllib.error.HTTPError as e:
+        return e.code,e.read(),dict(e.headers),round((time.monotonic_ns()-start)/1e6,3)
+def snapshot(arm):
+    req=urllib.request.Request(APPS[arm]+"/api/Challenges/",headers={"Accept":"application/json"})
+    with urllib.request.urlopen(req,timeout=60) as r:return json.loads(r.read())
+def wait_for_audit(path,trial,timeout=30):
+    deadline=time.monotonic()+timeout
+    while time.monotonic()<deadline:
+        try:
+            records=read(path)
+            if trial in records:return records[trial]
+        except (OSError,json.JSONDecodeError):
+            pass
+        time.sleep(.5)
+    raise AssertionError("Missing CRS audit transaction for "+trial+" at "+str(path))
+def token_evidence(payload):
+    try:
+        obj=json.loads(payload)
+        auth=obj.get("authentication") or {}
+        token=auth.get("token")
+        if isinstance(token,str) and len(token)>20:return token.encode()
+    except (UnicodeError,ValueError,TypeError,AttributeError):pass
+    return None
+def main():
+    p=argparse.ArgumentParser();p.add_argument("--out",type=Path,default=Path("artifacts"))
+    p.add_argument("--image-manifest",type=Path,required=True);args=p.parse_args()
+    out=args.out;out.mkdir(parents=True,exist_ok=True)
+    images=json.loads(args.image_manifest.read_text())
+    if not images.get("juice_digest") or not images.get("crs_digest"):
+        raise AssertionError("Immutable image manifest missing")
+    cases=[
+      ("benign-search","GET","/rest/products/search?q=apple",b""),
+      ("controlled-login-probe","POST","/rest/user/login",
+       json.dumps({"email":"' OR 1=1--","password":"invalid-test-password"},separators=(",",":")).encode())
+    ]
+    ledger=EvidenceStore(out/"evidence.sqlite3")
+    try:
+        results=[]
+        for name,method,target,body in cases:
+            trial="golden-"+name+"-"+uuid.uuid4().hex[:12]
+            request_hash=sha(canonical_request(method,target,body))
+            pair=[]
+            for arm in ("control","experimental"):
+                before=snapshot(arm) if name=="controlled-login-probe" else None
+                status,payload,headers,latency=request(URLS[arm],method,target,body,trial)
+                after=snapshot(arm) if before is not None else None
+                audit=wait_for_audit(out/("crs-"+arm+".json"),trial)
+                if status==599 or status>=500:raise AssertionError("Bad upstream HTTP response "+str(status))
+                score=None
+                model_version="not_applied"
+                if arm=="experimental":
+                    if "X-PS-Field-Score" not in headers or "X-PS-Profile-Freeze" not in headers:
+                        raise AssertionError("Experimental AI score is missing")
+                    score=float(headers["X-PS-Field-Score"])
+                    model_version=headers["X-PS-Profile-Freeze"]
+                    if model_version!="fd5d1b9314c3d2e0e14d7ccb62a63d7eb5cec0c05e34f3aa4adae09bb4550447":
+                        raise AssertionError("Unexpected frozen model")
+                oracle={"verdict":"not_applicable","type":"not_applicable","checker_id":None,
+                        "evidence_sha256":None,"note":"Benign traffic, no exploit success intended"}
+                if before is not None:
+                    proof=token_evidence(payload)
+                    oracle=challenge_delta(before,after,isolated=True,independent_evidence=proof)
+                detectors={"ai_field_score":score,
+                           "ai_field_alert":headers.get("X-PS-Field-Alert") if arm=="experimental" else None,
+                           "ai_structural_novelty":float(headers["X-PS-Structural-Score"]) if arm=="experimental" else None,
+                           "ai_value_novelty":float(headers["X-PS-Value-Score"]) if arm=="experimental" else None,
+                           "ai_context_score":None,
+                           "crs_score":audit["crs_score"],"crs_matched_rules":audit["crs_matched_rules"],
+                           "crs_audit_transaction_id":audit["transaction_id"]}
+                e=event(trial,arm,request_hash,status,images["juice_digest"],model_version,
+                        score=detectors,crs=audit,oracle=oracle,latency=latency)
+                head=ledger.append(e)
+                pair.append({"trial_id":trial,"arm":arm,"request_sha256":request_hash,
+                    "response_status":status,"ai_score":score,
+                    "crs_matched_rules":audit["crs_matched_rules"],"crs_score":audit["crs_score"],
+                    "oracle":oracle["verdict"],"evidence_row_hash":head})
+            assert pair[0]["request_sha256"]==pair[1]["request_sha256"]
+            results.extend(pair)
+        manifest=ledger.export(out/"evidence.jsonl")
+        summary={"status":"physical_lab_smoke_only","counts":{"requests":len(results),"pairs":len(cases)},
+                 "trials":results,"evidence":manifest,"images":images,
+                 "limitations":"Oracle may remain inconclusive. CRS score may be null unless the audit exposes a numeric anomaly score. No full multimodal AI, no claimed incremental verified detection."}
+        (out/"summary.json").write_text(json.dumps(summary,indent=2,sort_keys=True)+"\n")
+        print("GOLDEN_TRIAL",json.dumps(summary),flush=True)
+    finally:ledger.close()
+if __name__=="__main__":main()
