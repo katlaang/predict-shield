@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       stage:
-        description: 'pilot (seed 20261204, 2 configurations) or main (seed 20261205, 30 configurations)'
+        description: 'pilot, main, or diagnose (post hoc, read-only, uses the main run raw artifact)'
         default: 'pilot'
 
 permissions:
@@ -30,7 +30,7 @@ jobs:
 
   physical:
     needs: unit-tests
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.stage != 'diagnose'
     runs-on: ubuntu-latest
     timeout-minutes: 200
     permissions:
@@ -121,3 +121,52 @@ jobs:
       - name: Dispose of the lab
         if: always()
         run: docker compose down --remove-orphans --volumes
+
+  diagnose:
+    needs: unit-tests
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.stage == 'diagnose'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: read
+    defaults:
+      run:
+        working-directory: experiment-b/mechanism-lab
+    env:
+      PYTHONPATH: ${{ github.workspace }}/experiment-b/mechanism-lab:${{ github.workspace }}/experiment-d/telemetry-live:${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r ../requirements-ml.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: mechanism-scored-records
+          run-id: 44879497946
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/historical
+      - uses: actions/download-artifact@v4
+        with:
+          name: paper8-live-main-raw
+          run-id: 46206415037
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/main
+      - name: Rebuild the same frozen model and diagnose abstentions
+        run: |
+          find "$RUNNER_TEMP/main" -maxdepth 4 -type d | head -20
+          python train.py --records "$RUNNER_TEMP/historical/results/scored" --report /tmp/r.json --export-model "$RUNNER_TEMP/model.joblib"
+          H=$(sha256sum "$RUNNER_TEMP/model.joblib" | cut -d' ' -f1); echo "$H"
+          test "$H" = "$(cat $RUNNER_TEMP/main/experiment-b/mechanism-lab/reports/model.sha256 2>/dev/null || find $RUNNER_TEMP/main -name model.sha256 -exec cat {} \;)"
+          REC=$(dirname "$(find "$RUNNER_TEMP/main" -type d -name pre_action | head -1)")
+          VAR=$(dirname "$(find "$RUNNER_TEMP/main" -name '*.json' -path '*variants*' | head -1)")
+          python ../../experiment-d/telemetry-live/diagnose_live.py --records "$REC" --variants "$VAR" \
+            --model "$RUNNER_TEMP/model.joblib" --model-sha256 "$H" --output ../../experiment-d/telemetry-live/results/diagnose-main.json
+          cd ../..
+          git config user.name katlaang
+          git config user.email katlaang@users.noreply.github.com
+          git add experiment-d/telemetry-live/diagnose_live.py experiment-d/telemetry-live/results/diagnose-main.json
+          git commit -m "paper8: post hoc abstention diagnosis of the main run (run ${{ github.run_id }})"
+          git pull --rebase origin ${{ github.ref_name }}
+          git push origin HEAD:${{ github.ref_name }}
