@@ -8,7 +8,7 @@ import json,sys,hashlib
 from pathlib import Path
 import numpy as np
 
-ROOT=Path(__file__).resolve().parents[2]
+ROOT=Path(__file__).resolve().parents[1]
 JS=ROOT/"juiceshop-v3"
 V3=ROOT/"dvwa-correlation-v3"
 V1=ROOT/"dvwa-correlation"
@@ -45,7 +45,6 @@ def run(evidence:Path,trace:Path,dest:Path,docroot="/juice-shop"):
     state=bundle["state"]
     raw=v3.evidence(exchanges,per,docroot,state,bundle["model"])
     cal=np.asarray(state["calibration"])
-    fusion=js.cauchy(raw,cal)
     result={"model_freeze":FREEZE,"trace_sha256":hashlib.sha256(trace.read_bytes()).hexdigest(),
       "trace_syscalls":len(syscalls),"docroot":docroot,"status":"measured_post_execution_only",
       "results":[]}
