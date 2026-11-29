@@ -1,0 +1,41 @@
+name: Paper 1 benign adaptation evaluation
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/paper1-benign-coverage-v4-20261129
+permissions:
+  contents: read
+jobs:
+  evaluation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install laboratory prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y php-cli php-mysql strace iputils-ping netcat-openbsd curl
+          python -m pip install 'scikit-learn==1.7.2' 'numpy==2.3.4'
+      - name: Start isolated lab database
+        run: |
+          docker run -d --name lab-db -p 127.0.0.1:3306:3306 \
+            -e MARIADB_ROOT_PASSWORD=ps-lab-root -e MARIADB_DATABASE=dvwa \
+            -e MARIADB_USER=dvwa -e MARIADB_PASSWORD='p@ssw0rd' mariadb:11
+          for i in $(seq 1 60); do
+            if docker exec lab-db mariadb-admin ping -h 127.0.0.1 -uroot -pps-lab-root --silent; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Execute recorded laboratory protocol
+        working-directory: experiment-b/paper1-benign-adaptation
+        run: python campaign.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: paper1-adaptation-results
+          path: experiment-b/paper1-benign-adaptation/output/
+          if-no-files-found: warn
