@@ -50,6 +50,7 @@ class Handler(BaseHTTPRequestHandler):
                 "X-PS-Value-Score":str(score["value"]),
                 "X-PS-Field-Alert":str(bool(score["alert"])).lower(),
                 "X-PS-Profile-Freeze":score["version"],
+                "X-PS-Profile-Active":score["active_profile"],
                 "X-PS-Libinjection":str(signature["libinjection_flag"]).lower(),
                 "X-PS-Policy":policy["verdict"],
                 "X-PS-Policy-Mode":POLICY_MODE
