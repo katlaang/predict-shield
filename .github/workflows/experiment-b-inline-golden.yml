@@ -113,6 +113,29 @@ jobs:
             sleep 2
           done
           python -m lab.enforcement_trial
+      - name: Verify unapproved traffic cannot mutate live profile
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          POLICY_MODE=observe docker compose -f compose.yml up -d --no-deps --force-recreate experimental_gateway
+          for i in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:18081/__ps_health -o /dev/null; then break; fi
+            sleep 2
+          done
+          python -m lab.live_profile_trial before
+      - name: Independently sign simulated release and promote registry
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          python -m pip install 'cryptography==45.0.7'
+          python release_approval_demo.py
+      - name: Verify signed profile update actually affects the live detector
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          POLICY_MODE=observe docker compose -f compose.yml up -d --no-deps --force-recreate experimental_gateway
+          for i in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:18081/__ps_health -o /dev/null; then break; fi
+            sleep 2
+          done
+          python -m lab.live_profile_trial after
       - name: Collect logs and stop isolated containers
         if: always()
         working-directory: experiment-b/inline-oracle-lab
