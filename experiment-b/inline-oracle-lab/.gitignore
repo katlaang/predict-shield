@@ -1,0 +1,11 @@
+/.env
+/artifacts/
+/results/
+/logs/
+*.sqlite
+*.sqlite3
+*.db
+*.jsonl
+__pycache__/
+.pytest_cache/
+*.pyc
