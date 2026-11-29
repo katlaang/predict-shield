@@ -18,9 +18,12 @@ class FrozenField:
         if not status.get("ready"):raise RuntimeError("Frozen model not verified: "+str(status))
         self.version=status["version"]
         self.threshold=status["threshold"]
-    def score(self,method,target,body=b"",content_type=""):
+    def score(self,method,target,body=b"",content_type="",response_status=None,response_body=b""):
         req={"method":method,"target":target,"body":body.decode("utf-8","replace"),
              "content_type":content_type}
+        if response_status is not None:
+            req["response_status"]=int(response_status)
+            req["response_body"]=response_body[:20000].decode("utf-8","replace")
         with self.lock:
             self.proc.stdin.write(json.dumps(req)+"\n")
             self.proc.stdin.flush()
