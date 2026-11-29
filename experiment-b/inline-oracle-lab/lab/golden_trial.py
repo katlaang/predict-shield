@@ -93,7 +93,7 @@ def main():
                     "oracle":oracle["verdict"],"evidence_row_hash":head})
             assert pair[0]["request_sha256"]==pair[1]["request_sha256"]
             results.extend(pair)
-        (out/"oracle-proofs.jsonl").write_text("".join(json.dumps(x,sort_keys=True)+"\\n" for x in proof_records))\n        manifest=ledger.export(out/"evidence.jsonl")
+        (out/"oracle-proofs.jsonl").write_text("".join(json.dumps(x,sort_keys=True)+"\n" for x in proof_records))\n        manifest=ledger.export(out/"evidence.jsonl")
         summary={"status":"physical_lab_smoke_only","counts":{"requests":len(results),"pairs":len(cases)},
                  "trials":results,"evidence":manifest,"images":images,
                  "limitations":"Oracle may remain inconclusive. CRS score may be null unless the audit exposes a numeric anomaly score. No full multimodal AI, no claimed incremental verified detection."}
