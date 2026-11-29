@@ -11,6 +11,14 @@ import lab
 freeze,bundle=js.verify(JS/"frozen-v31","fd5d1b9314c3d2e0e14d7ccb62a63d7eb5cec0c05e34f3aa4adae09bb4550447")
 state=bundle["state"]
 prof=state["request_profiles"]
+active_profile=freeze["freeze_sha256"]
+if os.environ.get("PS_PROFILE_APPROVAL_FILE"):
+    from verified_profile import verify_approved_profile
+    prof,active_profile=verify_approved_profile(
+        os.environ["PS_PROFILE_APPROVAL_FILE"],
+        os.environ.get("PS_APPROVER_PUBLIC_KEY_HEX"),
+        freeze["freeze_sha256"],
+        os.environ.get("PS_EXPECTED_APP_DIGEST"),prof)
 threshold=float(state["thresholds"]["request_novelty"])
 print(json.dumps({"ready":True,"version":freeze["freeze_sha256"],"threshold":threshold}),flush=True)
 for line in sys.stdin:
@@ -26,7 +34,8 @@ for line in sys.stdin:
               sum(3.0 for k in params if path+"|"+k not in prof["fields"]))
         result={"score":novelty,"structural":structural,
           "value":max(0,novelty-structural),"alert":novelty>threshold,
-          "threshold":threshold,"version":freeze["freeze_sha256"]}
+          "threshold":threshold,"version":freeze["freeze_sha256"],
+          "active_profile":active_profile}
         if "response_status" in req:
             e.status=int(req["response_status"])
             e.body=req.get("response_body","")
