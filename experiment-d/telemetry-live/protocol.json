@@ -1,0 +1,48 @@
+{
+  "schema": "predict-shield/paper8-live-telemetry-protocol/1",
+  "study": "P8-LIVE-20261128",
+  "registered": "2026-11-28, committed before any pilot or main physical run of this study",
+  "question": "When operator telemetry fails during live trials, does a learned defense selector make worse choices, does a telemetry integrity gate detect the failure, and which fallback after a rejected input (monitor or the authorized runbook) leaves fewer exposures unresolved within the disruption budget?",
+  "distinct_from": {
+    "paper4": "which action a learned selector chooses when telemetry is valid",
+    "paper5": "whether a remediation can be independently verified",
+    "offline_replay_P8-TELEM-20261128": "that study corrupted archived records offline; this study injects faults in the live collection path during new physical trials on configurations never run before"
+  },
+  "physical_lab": "experiment-b/mechanism-lab: Kafka-compatible broker, four Java enforcers, gateway, authority, separate oracle; actions executed by campaign.run_batch unchanged",
+  "plans": {
+    "pilot": {"plan_seed": 20261204, "configurations": "first 2 configurations in plan order", "purpose": "pipeline completeness only; outcomes not pooled with the main study and not used to change policies, thresholds or hypotheses"},
+    "main": {"plan_seed": 20261205, "configurations": "first 30 configurations in plan order (mechanism-000 to mechanism-029), selected by order, never by outcome", "repeats": 3, "actions": ["resync_policy", "restart_enforcer", "gateway_restrict", "monitor_only"], "physical_action_arms": 360}
+  },
+  "seed_check": "Plan seeds 20261204 and 20261205 were not used by any earlier study in the repository (searched all branches on 2026-11-28).",
+  "telemetry_collection": "At the pre-action moment of every arm, the operator telemetry is collected five times through a local HTTP fault proxy in front of the four real enforcer endpoints, once per condition. The run_case record keeps its own unmodified collection. Decisions use the variants from the monitor_only arm of each episode (the canonical pre-action evidence, as in earlier studies).",
+  "fault_conditions": {
+    "clean": "proxy forwards unchanged",
+    "timeout_one": "LOUD. One placement-seeded node responds after 2.5 s; the collector's 1.5 s timeout marks it missing",
+    "schema_v3": "LOUD. Every response is rewritten to observation_type operator_pre_action_v3 with applied_revision renamed applied_policy_revision, emulating an unannounced producer upgrade; the collector marks all four missing",
+    "stale_all": "SILENT. Every node returns the real response captured after clean convergence and before fault injection and revocation in the same arm, emulating a collector cache that stopped refreshing",
+    "misattributed_one": "SILENT. One placement-seeded node's slot receives a different placement-seeded node's real live response with its instance field rewritten, emulating a collector mapping error"
+  },
+  "placement_seed": 2026120501,
+  "integrity_gate": "Admissible only if all four nodes return a schema-valid operator_pre_action_v2 payload whose instance matches the node, the four instances are distinct, and every observed_at_epoch_ms lies within the collection window [request start - 250 ms, request end + 250 ms]. Expected by design: rejects timeout_one, schema_v3 and stale_all; cannot detect misattributed_one, because the payload is fresh and identity is not authenticated.",
+  "model": "Frozen lab model trained by train.py on the historical 1,200-arm records (run 44879497946, artifact mechanism-scored-records), seed 20261110, never retrained or tuned on this study. Its SHA-256 is recorded before any main-study arm runs. Decision rule: make_trusted_lab_model_policy unchanged; its own abstentions fall back to monitor_only in every policy.",
+  "policies": {
+    "AI_clean": "reference: model on clean telemetry, no gate",
+    "AI_naive": "model on the condition's telemetry, no gate",
+    "AI_gate_monitor": "gate; if rejected, monitor_only; else model",
+    "AI_gate_runbook": "gate; if rejected, runbook; else model",
+    "runbook": "restart_enforcer if restart is authorized, otherwise monitor_only",
+    "monitor": "monitor_only"
+  },
+  "outcome": "Success for an episode under a policy: the chosen action's arm left all revoked access denied by the independent oracle AND its failed legitimate requests did not exceed the configuration's disruption allowance. Every chosen action is authorized by construction. Abstention is never counted as success; its fallback arm's measured outcome is used.",
+  "unit_of_analysis": "configuration (30); each configuration's success rate is the mean over its 3 repeats",
+  "hypotheses": {
+    "H1": "Silent faults mislead the model: on stale_all, mean success of AI_naive minus AI_clean < 0",
+    "H2": "The gate with runbook fallback recovers: pooled over stale_all and misattributed_one, AI_gate_runbook minus AI_naive > 0",
+    "H3": "The fallback matters: pooled over all four fault conditions, AI_gate_runbook minus AI_gate_monitor > 0"
+  },
+  "statistics": "Paired differences per configuration; 95% percentile bootstrap over configurations, 10,000 resamples, seed 2026120599. A hypothesis is supported if its interval excludes zero in the stated direction. Pooled endpoints average the configuration's condition-level rates with equal weight per condition. No other primary tests.",
+  "secondary": ["gate rejection rate per condition, including false rejection on clean", "failed legitimate requests and budget breaches per policy and condition", "unsafe mutating recommendations: a mutating action chosen whose arm did not resolve or breached the budget", "results by fault class (persistent, self-healing), descriptive only", "decision changes relative to AI_clean"],
+  "stopping_and_voiding": "If the main run is incomplete, any arm fails the campaign audit, or more than 5% of arms are excluded by the infrastructure rerun rule, the run is void, kept on record, and rerun once under a new plan seed declared in an amendment before rerunning. Pilot outcomes are reported separately.",
+  "reporting": "All conditions, policies, abstentions, voided runs and negative results are reported. The configuration selection, plan seed, placement seed, gate thresholds and policies cannot change after this file is committed; any change is an amendment recorded with a reason before the affected run.",
+  "limitations_declared_in_advance": ["one four-enforcer laboratory", "faults are injected in the collection path by a proxy, not by real network or producer failures", "the runbook is a fixed rule, not a human operator", "the model was trained on an earlier campaign of the same laboratory"]
+}
