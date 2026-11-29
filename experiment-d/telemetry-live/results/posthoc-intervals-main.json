@@ -1,0 +1,125 @@
+{
+ "contrasts": {
+  "ai_clean_minus_runbook_clean": {
+   "ci95": [
+    -0.26666666666666666,
+    -0.03333333333333333
+   ],
+   "configurations": 30,
+   "mean_difference": -0.13333333333333333
+  },
+  "ai_clean_minus_runbook_clean_breach": {
+   "ci95": [
+    -0.26666666666666666,
+    -0.03333333333333333
+   ],
+   "configurations": 30,
+   "mean_difference": -0.13333333333333333
+  },
+  "budgetaware_minus_gate_monitor_rejecting": {
+   "ci95": [
+    0.03333333333333333,
+    0.26666666666666666
+   ],
+   "configurations": 30,
+   "mean_difference": 0.13333333333333333
+  },
+  "budgetaware_minus_gate_runbook_rejecting": {
+   "ci95": [
+    -0.26666666666666666,
+    -0.03333333333333333
+   ],
+   "configurations": 30,
+   "mean_difference": -0.13333333333333333
+  },
+  "budgetaware_minus_gate_runbook_rejecting_breach": {
+   "ci95": [
+    -0.26666666666666666,
+    -0.03333333333333333
+   ],
+   "configurations": 30,
+   "mean_difference": -0.13333333333333333
+  },
+  "tolerant_monitor_minus_gate_monitor_clean": {
+   "ci95": [
+    0.0,
+    0.0
+   ],
+   "configurations": 30,
+   "mean_difference": 0.0
+  },
+  "tolerant_monitor_minus_gate_monitor_timeout": {
+   "ci95": [
+    0.0,
+    0.05555555555555555
+   ],
+   "configurations": 30,
+   "mean_difference": 0.02222222222222222
+  }
+ },
+ "decision_change_rate": {
+  "misattributed_one": {
+   "ci95": [
+    0.6444444444444444,
+    0.9
+   ],
+   "mean": 0.7777777777777778
+  },
+  "schema_v3": {
+   "ci95": [
+    0.6444444444444444,
+    0.9
+   ],
+   "mean": 0.7777777777777778
+  },
+  "stale_all": {
+   "ci95": [
+    0.6444444444444444,
+    0.9
+   ],
+   "mean": 0.7777777777777778
+  },
+  "timeout_one": {
+   "ci95": [
+    0.49999999999999994,
+    0.7444444444444444
+   ],
+   "mean": 0.6222222222222222
+  }
+ },
+ "naive_minus_clean_success": {
+  "misattributed_one": {
+   "ci95": [
+    -0.26666666666666666,
+    -0.03333333333333333
+   ],
+   "configurations": 30,
+   "mean_difference": -0.13333333333333333
+  },
+  "schema_v3": {
+   "ci95": [
+    -0.26666666666666666,
+    -0.03333333333333333
+   ],
+   "configurations": 30,
+   "mean_difference": -0.13333333333333333
+  },
+  "stale_all": {
+   "ci95": [
+    -0.26666666666666666,
+    -0.03333333333333333
+   ],
+   "configurations": 30,
+   "mean_difference": -0.13333333333333333
+  },
+  "timeout_one": {
+   "ci95": [
+    -0.22222222222222224,
+    -0.022222222222222223
+   ],
+   "configurations": 30,
+   "mean_difference": -0.11111111111111112
+  }
+ },
+ "note": "post hoc, exploratory, descriptive; configuration bootstrap, seed 2026120599"
+}
