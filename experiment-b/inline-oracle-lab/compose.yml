@@ -1,37 +1,49 @@
 name: predict-shield-oracle-lab
 services:
   app_control:
-    image: ${JUICE_IMAGE:?Pin inspected Juice Shop image OCI digest}
+    image: ${JUICE_IMAGE:?Use digest-pinned image}
     environment: {NODE_ENV: production, PORT: "3000"}
+    ports: ["127.0.0.1:19001:3000"]
     networks: [lab]
   app_experimental:
-    image: ${JUICE_IMAGE:?Pin inspected Juice Shop image OCI digest}
+    image: ${JUICE_IMAGE:?Use digest-pinned image}
     environment: {NODE_ENV: production, PORT: "3000"}
+    ports: ["127.0.0.1:19002:3000"]
     networks: [lab]
   crs_control:
-    image: ${CRS_IMAGE:?Pin inspected CRS image OCI digest}
+    image: ${CRS_IMAGE:?Use digest-pinned image}
     depends_on: [app_control]
     environment:
       BACKEND: http://app_control:3000
       PORT: "8080"
       MODSEC_RULE_ENGINE: "On"
+      MODSEC_AUDIT_ENGINE: "On"
+      MODSEC_AUDIT_LOG: /var/log/modsec_audit.log
+      MODSEC_AUDIT_LOG_FORMAT: JSON
+      MODSEC_AUDIT_LOG_TYPE: Serial
+      MODSEC_AUDIT_LOG_PARTS: ABIJDEFHZ
       BLOCKING_PARANOIA: "1"
       DETECTION_PARANOIA: "1"
       ANOMALY_INBOUND: "5"
+    volumes: ["./artifacts/crs-control.json:/var/log/modsec_audit.log"]
     ports: ["127.0.0.1:18080:8080"]
     networks: [lab]
   crs_experimental:
-    image: ${CRS_IMAGE:?Pin inspected CRS image OCI digest}
+    image: ${CRS_IMAGE:?Use digest-pinned image}
     depends_on: [app_experimental]
     environment:
       BACKEND: http://app_experimental:3000
       PORT: "8080"
       MODSEC_RULE_ENGINE: "DetectionOnly"
+      MODSEC_AUDIT_ENGINE: "On"
+      MODSEC_AUDIT_LOG: /var/log/modsec_audit.log
+      MODSEC_AUDIT_LOG_FORMAT: JSON
+      MODSEC_AUDIT_LOG_TYPE: Serial
+      MODSEC_AUDIT_LOG_PARTS: ABIJDEFHZ
       BLOCKING_PARANOIA: "1"
       DETECTION_PARANOIA: "1"
       ANOMALY_INBOUND: "5"
-      MODSEC_AUDIT_ENGINE: "On"
-      MODSEC_AUDIT_LOG_FORMAT: "JSON"
+    volumes: ["./artifacts/crs-experimental.json:/var/log/modsec_audit.log"]
     networks: [lab]
   experimental_gateway:
     build:
