@@ -27,7 +27,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_error(400,"Valid X-Trial-ID required");return
             score=MODEL.score(self.command,self.path,body,self.headers.get("Content-Type",""))
             hdr={k:v for k,v in self.headers.items() if k.lower() not in HOP}
-            hdr["Host"]=f"{UPSTREAM[0]}:{UPSTREAM[1]}"
+            hdr["Host"]=self.headers.get("Host","lab.example.invalid")
             if body:hdr["Content-Length"]=str(len(body))
             t=time.monotonic_ns()
             c=http.client.HTTPConnection(*UPSTREAM,timeout=30)
