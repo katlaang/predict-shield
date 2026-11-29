@@ -20,7 +20,7 @@ jobs:
           mkdir -p /tmp/ps-vulnerableapp-evidence
           docker pull sasanlabs/owasp-vulnerableapp:latest
           docker image inspect sasanlabs/owasp-vulnerableapp:latest --format '{{json .RepoDigests}}'             > /tmp/ps-vulnerableapp-evidence/image-digests.json
-          docker run -d --name ps-vulnerableapp -p 127.0.0.1:19090:9090             -e SPRING_PROFILES_ACTIVE=unsafe,public             sasanlabs/owasp-vulnerableapp:latest
+          docker run -d --name ps-vulnerableapp -p 127.0.0.1:19090:9090             -e SPRING_PROFILES_ACTIVE=unsafe             sasanlabs/owasp-vulnerableapp:latest
           for i in $(seq 1 90); do
             if curl -fsS http://127.0.0.1:19090/VulnerableApp -o /dev/null; then
               echo "VulnerableApp ready"; exit 0
