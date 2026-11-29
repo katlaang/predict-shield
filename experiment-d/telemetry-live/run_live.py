@@ -24,7 +24,7 @@ import live_faults as lf
 PLACEMENT_SEED = json.loads((Path(__file__).parent / "protocol.json").read_text())["placement_seed"]
 
 
-def install(state: lf.FaultState, token: str, variants_dir: Path) -> dict:
+def install(state: lf.FaultState, token: str, variants_dir: Path, design: str = "sequential") -> dict:
     """Wrap three lab functions; the wrapped originals run unchanged."""
     ctx = {"trial": None, "phase": None, "stale_raw": None, "collections": None}
     orig_request, orig_telemetry, orig_execute = pilot.request, pilot.operator_telemetry, campaign.execute_with_rerun_rule
@@ -49,14 +49,22 @@ def install(state: lf.FaultState, token: str, variants_dir: Path) -> dict:
         if ctx["phase"] == "pre":
             t = ctx["trial"]
             place = lf.placement(PLACEMENT_SEED, t["configuration_id"], t["repeat"])
-            out = {}
+            out, window, snap = {}, None, None
+            if design == "snapshot":
+                snap = lf.take_snapshot(state.upstream, control_token)
+                with state.lock:
+                    state.snapshot = snap["bodies"]
+                window = (snap["start_epoch_ms"], snap["end_epoch_ms"])
             for condition in lf.CONDITIONS:
                 state.set(condition, place)
                 c = lf.collect(control_token)
-                ok, reason = lf.gate(c)
+                ok, reason = lf.gate(c, window)
                 out[condition] = {**c, "gate_admitted": ok, "gate_reason": reason}
+            with state.lock:
+                state.snapshot = None
             state.set("clean", place)
-            ctx["collections"], ctx["phase"] = {"placement": place, "conditions": out}, "post"
+            ctx["collections"], ctx["phase"] = {"placement": place, "design": design, "conditions": out,
+                                                "snapshot": None if snap is None else {"raw": snap["raw"], "window": window}}, "post"
         return result
 
     def execute(trial, root, attempt, ready):
@@ -85,6 +93,7 @@ def main() -> None:
     p.add_argument("--variants", type=Path, required=True)
     p.add_argument("--plan-seed", type=int, required=True)
     p.add_argument("--configurations", type=int, required=True)
+    p.add_argument("--design", choices=("sequential", "snapshot"), default="sequential")
     a = p.parse_args()
     configs, trials = load_plan(a.plan)
     if (configs, trials) != create_plan(seed=a.plan_seed, version="v3.1"):
@@ -93,7 +102,7 @@ def main() -> None:
     control, oracle = os.environ["LAB_CONTROL_TOKEN"], os.environ["LAB_ORACLE_TOKEN"]
     state = lf.FaultState({n: pilot.HOST[n] for n in lf.ENFORCERS})
     lf.start_proxy(state)
-    install(state, control, a.variants)
+    install(state, control, a.variants, a.design)
     for cid in chosen:
         idx = [i for i, t in enumerate(trials) if t["configuration_id"] == cid]
         if len(idx) != 12 or idx != list(range(idx[0], idx[0] + 12)):

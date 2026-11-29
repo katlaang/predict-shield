@@ -87,6 +87,32 @@ class LiveFaults(unittest.TestCase):
         self.assertTrue(all(r["observed"] for r in c["observations"]))
         self.assertTrue(ok, "registered expectation: the gate cannot detect a fresh, relabelled payload")
 
+    def test_snapshot_mode_matches_timing(self):
+        snap = lf.take_snapshot(self.state.upstream, "x" * 32)
+        with self.state.lock:
+            self.state.snapshot = snap["bodies"]
+            self.state.stale = {n: json.dumps(payload(n, revision=1, epoch=int(snap["start_epoch_ms"]) - 3000)).encode()
+                                for n in lf.ENFORCERS}
+        win = (snap["start_epoch_ms"], snap["end_epoch_ms"])
+        time.sleep(0.6)  # collections happen later than the snapshot, as in the lab
+        results = {}
+        for cond in lf.CONDITIONS:
+            self.state.set(cond, self.place)
+            c = lf.collect("x" * 32)
+            results[cond] = (c, lf.gate(c, win))
+        with self.state.lock:
+            self.state.snapshot = None
+        self.assertTrue(results["clean"][1][0], results["clean"][1][1])
+        self.assertFalse(results["timeout_one"][1][0])
+        self.assertFalse(results["schema_v3"][1][0])
+        self.assertTrue(results["stale_all"][1][1].startswith("NOT_FRESH"))
+        self.assertTrue(results["misattributed_one"][1][0])
+        clean_ages = {r["node"]: r["cache_age_ms"] for r in results["clean"][0]["observations"]}
+        mis = {r["node"]: r for r in results["misattributed_one"][0]["observations"]}
+        for n in lf.ENFORCERS:
+            if n != self.place["misattributed_slot"]:
+                self.assertEqual(mis[n]["cache_age_ms"], clean_ages[n], "unaffected nodes must be identical to clean")
+
     def test_validate_matches_production_collector(self):
         import pilot
         cases = {"enforcer-a": (200, payload("enforcer-a")), "enforcer-b": (200, {**payload("enforcer-b"), "observation_type": "v3"}),

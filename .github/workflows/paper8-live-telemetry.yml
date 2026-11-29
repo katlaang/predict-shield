@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       stage:
-        description: 'pilot, main, or diagnose (post hoc, read-only, uses the main run raw artifact)'
+        description: 'pilot, main, main-snapshot (amendment 1), or diagnose'
         default: 'pilot'
 
 permissions:
@@ -50,8 +50,9 @@ jobs:
       - name: Registered stage parameters
         run: |
           case "${{ github.event.inputs.stage }}" in
-            pilot) echo "SEED=20261204" >> $GITHUB_ENV; echo "N=2" >> $GITHUB_ENV ;;
-            main)  echo "SEED=20261205" >> $GITHUB_ENV; echo "N=30" >> $GITHUB_ENV ;;
+            pilot) echo "SEED=20261204" >> $GITHUB_ENV; echo "N=2" >> $GITHUB_ENV; echo "DESIGN=sequential" >> $GITHUB_ENV ;;
+            main)  echo "SEED=20261205" >> $GITHUB_ENV; echo "N=30" >> $GITHUB_ENV; echo "DESIGN=sequential" >> $GITHUB_ENV ;;
+            main-snapshot) echo "SEED=20261206" >> $GITHUB_ENV; echo "N=30" >> $GITHUB_ENV; echo "DESIGN=snapshot" >> $GITHUB_ENV ;;
             *) echo "Unregistered stage"; exit 1 ;;
           esac
           test ! -e "../../experiment-d/telemetry-live/results/${{ github.event.inputs.stage }}.json" || { echo "Stage already recorded"; exit 1; }
@@ -91,7 +92,7 @@ jobs:
       - name: Physical arms with live telemetry faults
         run: |
           python ../../experiment-d/telemetry-live/run_live.py --plan plans/p8 --records results/p8 \
-            --variants "$RUNNER_TEMP/variants" --plan-seed "$SEED" --configurations "$N"
+            --variants "$RUNNER_TEMP/variants" --plan-seed "$SEED" --configurations "$N" --design "$DESIGN"
       - name: Score as registered
         run: |
           mkdir -p ../../experiment-d/telemetry-live/results

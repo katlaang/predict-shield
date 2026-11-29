@@ -48,6 +48,7 @@ class FaultState:
         self.condition = "clean"
         self.place = {"timeout_node": None, "misattributed_slot": None, "misattributed_source": None}
         self.stale: dict[str, bytes] = {}
+        self.snapshot: dict[str, bytes] | None = None  # amendment 1: serve every condition from one snapshot
 
     def set(self, condition: str, place: dict) -> None:
         if condition not in CONDITIONS:
@@ -55,9 +56,9 @@ class FaultState:
         with self.lock:
             self.condition, self.place = condition, dict(place)
 
-    def snapshot(self):
+    def view(self):
         with self.lock:
-            return self.condition, dict(self.place), dict(self.stale)
+            return self.condition, dict(self.place), dict(self.stale), (dict(self.snapshot) if self.snapshot is not None else None)
 
 
 def fetch(url: str, token: str, timeout: float = 5.0) -> tuple[int | None, bytes]:
@@ -71,8 +72,36 @@ def fetch(url: str, token: str, timeout: float = 5.0) -> tuple[int | None, bytes
         return None, b""
 
 
-def transform(node: str, condition: str, place: dict, stale: dict, upstream: dict, token: str) -> tuple[int | None, bytes]:
-    """Apply one registered fault to one node's real response."""
+def transform(node: str, condition: str, place: dict, stale: dict, upstream: dict, token: str,
+              snapshot: dict | None = None) -> tuple[int | None, bytes]:
+    """Apply one registered fault to one node's real response.
+
+    With a snapshot (amendment 1), the response for every node and condition comes from the same
+    single real collection, so conditions differ only in the injected fault.
+    """
+    if snapshot is not None and condition != "stale_all":
+        def real(n):
+            return (200, snapshot[n]) if n in snapshot else (None, b"")
+        if condition == "misattributed_one" and node == place["misattributed_slot"]:
+            status, body = real(place["misattributed_source"])
+            try:
+                payload = json.loads(body)
+                payload["instance"] = node
+                return status, json.dumps(payload).encode()
+            except ValueError:
+                return status, body
+        if condition == "timeout_one" and node == place["timeout_node"]:
+            time.sleep(SLOW_RESPONSE_S)
+        status, body = real(node)
+        if condition == "schema_v3" and status == 200:
+            try:
+                payload = json.loads(body)
+                payload["observation_type"] = "operator_pre_action_v3"
+                payload["applied_policy_revision"] = payload.pop("applied_revision")
+                body = json.dumps(payload).encode()
+            except (ValueError, KeyError):
+                pass
+        return status, body
     if condition == "stale_all":
         if node not in stale:
             return None, b""
@@ -110,9 +139,9 @@ def start_proxy(state: FaultState) -> list[ThreadingHTTPServer]:
                     self.send_response(404)
                     self.end_headers()
                     return
-                condition, place, stale = state.snapshot()
+                condition, place, stale, snap = state.view()
                 status, body = transform(self.target, condition, place, stale, state.upstream,
-                                         self.headers.get("X-Lab-Control", ""))
+                                         self.headers.get("X-Lab-Control", ""), snap)
                 if status is None:
                     self.send_response(502)
                     self.end_headers()
@@ -172,8 +201,23 @@ def collect(token: str, base_port: int = PROXY_BASE_PORT) -> dict:
     return {"observations": rows, "raw": raw, "request_start_epoch_ms": start_ms, "request_end_epoch_ms": end_ms}
 
 
-def gate(collection: dict) -> tuple[bool, str]:
-    """Integrity gate registered in protocol.json."""
+def take_snapshot(upstream: dict, token: str) -> dict:
+    """Amendment 1: one direct real collection of all four nodes, with its window."""
+    start = time.time() * 1000
+    bodies, raw = {}, []
+    for node in ENFORCERS:
+        status, body = fetch(upstream[node] + "/operator/telemetry", token, timeout=CLIENT_TIMEOUT_S)
+        raw.append({"node": node, "http_status": status, "body": body.decode("utf-8", "replace")})
+        if status == 200:
+            bodies[node] = body
+    return {"bodies": bodies, "raw": raw, "start_epoch_ms": start, "end_epoch_ms": time.time() * 1000}
+
+
+def gate(collection: dict, window: tuple[float, float] | None = None) -> tuple[bool, str]:
+    """Integrity gate registered in protocol.json.
+
+    window: amendment 1 evaluates freshness against the snapshot's own collection window.
+    """
     raw = collection["raw"]
     if len(raw) != len(ENFORCERS):
         return False, "INCOMPLETE_INVENTORY"
@@ -182,8 +226,8 @@ def gate(collection: dict) -> tuple[bool, str]:
             return False, "MISSING_OR_SCHEMA_INVALID:" + r["node"]
     if len({r["payload"]["instance"] for r in raw}) != len(ENFORCERS):
         return False, "DUPLICATE_IDENTITY"
-    lo = collection["request_start_epoch_ms"] - SKEW_MS
-    hi = collection["request_end_epoch_ms"] + SKEW_MS
+    start, end = window if window is not None else (collection["request_start_epoch_ms"], collection["request_end_epoch_ms"])
+    lo, hi = start - SKEW_MS, end + SKEW_MS
     for r in raw:
         t = r["payload"].get("observed_at_epoch_ms")
         if type(t) is not int or not lo <= t <= hi:

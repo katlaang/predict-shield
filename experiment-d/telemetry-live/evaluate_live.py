@@ -67,24 +67,27 @@ def decide(choose, arms: dict, variants: dict) -> dict:
     eligible = tuple(a for a in ACTIONS if a != "restart_enforcer" or base["restart_permitted"])
     runbook = "restart_enforcer" if base["restart_permitted"] else "monitor_only"
 
+    pres = {c: pre_action(base["pre"], variants["conditions"][c]["observations"]) for c in lf.CONDITIONS}
+
     def model(cond):
-        ctx = {"pre_action": pre_action(base["pre"], variants["conditions"][cond]["observations"]),
-               "restart_permitted": base["restart_permitted"],
+        ctx = {"pre_action": pres[cond], "restart_permitted": base["restart_permitted"],
                "absolute_error_budget_requests": base["budget"]}
         a = choose(ctx, eligible)
-        return (a if a in eligible else "monitor_only"), (a is None)
+        reason = getattr(choose, "last_abstention_reason", None) if a is None else "ACTED"
+        return (a if a in eligible else "monitor_only"), (a is None), reason
 
-    clean_action, _ = model("clean")
+    clean_action, _, _ = model("clean")
     out = {}
     for cond in lf.CONDITIONS:
-        ai, abstained = model(cond)
+        ai, abstained, reason = model(cond)
         admitted = variants["conditions"][cond]["gate_admitted"]
         out[cond] = {"AI_clean": clean_action, "AI_naive": ai,
                      "AI_gate_monitor": ai if admitted else "monitor_only",
                      "AI_gate_runbook": ai if admitted else runbook,
                      "runbook": runbook, "monitor": "monitor_only",
                      "gate_admitted": admitted, "gate_reason": variants["conditions"][cond]["gate_reason"],
-                     "model_abstained": abstained}
+                     "model_abstained": abstained, "model_reason": reason,
+                     "inputs_differ_from_clean": pres[cond] != pres["clean"]}
     return out
 
 
@@ -106,12 +109,18 @@ def score(eps: list[dict], choose) -> dict:
     table = defaultdict(lambda: defaultdict(lambda: {"success": 0, "resolved": 0, "failed": 0, "breach": 0,
                                                      "unsafe_mutating": 0, "n": 0}))
     gate_counts = defaultdict(lambda: defaultdict(int))
+    reasons = defaultdict(lambda: defaultdict(int))
+    mis = {"inputs_differ": 0, "inputs_differ_and_action_changed": 0}
     changed = defaultdict(int)
     evidence = []
     for e in complete:
         d = decide(choose, e["arms"], e["variants"])
         for cond, picks in d.items():
             gate_counts[cond][picks["gate_reason"].split(":")[0]] += 1
+            reasons[cond][(picks.get("model_reason") or "?").split(":")[0] + ":" + ((picks.get("model_reason") or "").split(":") + [""])[1]] += 1
+            if cond == "misattributed_one" and picks.get("inputs_differ_from_clean"):
+                mis["inputs_differ"] += 1
+                mis["inputs_differ_and_action_changed"] += int(picks["AI_naive"] != picks["AI_clean"])
             if picks["AI_naive"] != picks["AI_clean"]:
                 changed[cond] += 1
             for pol in POLICIES:
@@ -134,6 +143,7 @@ def score(eps: list[dict], choose) -> dict:
     h1 = diff("AI_naive", "AI_clean", ["stale_all"])
     h2 = diff("AI_gate_runbook", "AI_naive", list(lf.SILENT))
     h3 = diff("AI_gate_runbook", "AI_gate_monitor", list(FAULTS))
+    h4 = diff("AI_naive", "AI_clean", ["misattributed_one"])
     return {
         "schema": "predict-shield/paper8-live-result/1", "study": PROTO["study"],
         "episodes_total": len(eps), "episodes_complete": len(complete), "configurations": len(cfgs),
@@ -141,7 +151,10 @@ def score(eps: list[dict], choose) -> dict:
             "H1_naive_minus_clean_stale": {**h1, "supported": h1["ci95"][1] < 0},
             "H2_gate_runbook_minus_naive_silent": {**h2, "supported": h2["ci95"][0] > 0},
             "H3_gate_runbook_minus_gate_monitor_all_faults": {**h3, "supported": h3["ci95"][0] > 0},
+            "H4_naive_minus_clean_misattributed_two_sided": {**h4, "supported": h4["ci95"][0] > 0 or h4["ci95"][1] < 0},
         },
+        "model_abstention_reasons": {c: dict(v) for c, v in reasons.items()},
+        "misattribution_input_effect": mis,
         "by_condition": {c: dict(v) for c, v in table.items()},
         "gate_outcomes": {c: dict(v) for c, v in gate_counts.items()},
         "naive_decision_changed_vs_clean": dict(changed),
@@ -171,6 +184,8 @@ def main() -> None:
         print("CONDITION", cond, json.dumps({p: f"{v['success']}/{v['n']}" for p, v in pols.items()}))
     print("GATE", json.dumps(result["gate_outcomes"]))
     print("CHANGED", json.dumps(result["naive_decision_changed_vs_clean"]))
+    print("REASONS", json.dumps(result["model_abstention_reasons"]))
+    print("MISATTRIBUTION", json.dumps(result["misattribution_input_effect"]))
 
 
 if __name__ == "__main__":
