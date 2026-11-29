@@ -27,7 +27,7 @@ jobs:
           test -s /tmp/paper1-prior/candidate.json
           python - <<'PY'
           import hashlib
-          x=open('/tmp/paper1-prior/candidate.json','rb').read().strip()
+          x=open('/tmp/paper1-prior/candidate.json','rb').read()
           expected='bf918402d9297ad30ab3524d5277dd6787216ea3f2c15b9735d458f7c436e031'
           digest=hashlib.sha256(x).hexdigest()
           print('PINNED-CANDIDATE-SHA256', digest)
