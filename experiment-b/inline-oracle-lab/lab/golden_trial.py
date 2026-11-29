@@ -8,7 +8,7 @@ from .oracles import challenge_delta
 URLS={"control":"http://127.0.0.1:18080","experimental":"http://127.0.0.1:18081"}
 APPS={"control":"http://127.0.0.1:19001","experimental":"http://127.0.0.1:19002"}
 def request(base,method,target,body,trial):
-    headers={"X-Trial-ID":trial,"User-Agent":"PS-Authorized-Lab/1.0","Accept":"application/json"}
+    headers={"X-Trial-ID":trial,"User-Agent":"PS-Authorized-Lab/1.0","Accept":"application/json","Host":"lab.example.invalid"}
     if body:headers["Content-Type"]="application/json"
     start=time.monotonic_ns()
     req=urllib.request.Request(base+target,data=body or None,method=method,headers=headers)
