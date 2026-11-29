@@ -67,6 +67,7 @@ def main():
                 score=None
                 signature=None
                 policy=None
+                response_shift=None
                 model_version="not_applied"
                 if arm=="experimental":
                     if "X-PS-Field-Score" not in headers or "X-PS-Profile-Freeze" not in headers:
@@ -76,6 +77,9 @@ def main():
                         raise AssertionError("Native libinjection decision missing")
                     signature=headers["X-PS-Libinjection"]=="true"
                     policy=headers.get("X-PS-Policy")
+                    if "X-PS-Response-Shift" not in headers:
+                        raise AssertionError("Post-response model evidence missing")
+                    response_shift=float(headers["X-PS-Response-Shift"])
                     if headers.get("X-PS-Policy-Mode")!="observe" or policy!="observe":
                         raise AssertionError("Golden trial must remain shadow-only")
                     model_version=headers["X-PS-Profile-Freeze"]
@@ -99,6 +103,7 @@ def main():
                            "ai_context_score":None,
                            "libinjection_flag":signature,
                            "policy_verdict":policy,
+                           "post_response_shift":response_shift,
                            "crs_score":audit["crs_score"],"crs_matched_rules":audit["crs_matched_rules"],
                            "crs_audit_transaction_id":audit["transaction_id"]}
                 e=event(trial,arm,request_hash,status,images["juice_digest"],model_version,
@@ -108,6 +113,7 @@ def main():
                 pair.append({"trial_id":trial,"arm":arm,"request_sha256":request_hash,
                     "response_status":status,"ai_score":score,
                     "libinjection_flag":signature,"policy_verdict":policy,
+                    "post_response_shift":response_shift,
                     "crs_matched_rules":audit["crs_matched_rules"],"crs_score":audit["crs_score"],
                     "oracle":oracle["verdict"],"evidence_row_hash":head})
             assert pair[0]["request_sha256"]==pair[1]["request_sha256"]
