@@ -1,0 +1,19 @@
+{
+  "schema": "predict-shield/paper8-live-telemetry-amendment/1",
+  "study": "P8-LIVE-20261128",
+  "amendment": 1,
+  "registered": "2026-11-29, committed before any run of the corrected design",
+  "reason": "Post hoc diagnosis of the main run (46206415037) found that the five conditions were collected sequentially in a fixed order, so later conditions saw older caches. The misattributed condition was therefore confounded with elapsed time and part of the timeout condition likewise. The main run is kept unchanged as the original study and is never pooled with this one.",
+  "design_change": "Snapshot-matched collection. At the pre-action moment of every arm, the four real operator responses are collected once, directly, and the collection window is recorded. Every condition is then served through the same live HTTP proxy from that one snapshot: clean = the snapshot; timeout_one = the snapshot served after 2.5 s to the placement-seeded node (the 1.5 s client timeout still fires); schema_v3 = the snapshot relabelled; misattributed_one = the placement-seeded source node's snapshot response placed in the destination slot with its instance rewritten; stale_all = the real responses captured after clean convergence and before fault injection, exactly as in the original design. The integrity gate's freshness clause is evaluated against the snapshot's collection window, so conditions differ only in the injected fault.",
+  "unchanged": ["fault definitions", "placement seed 2026120501", "integrity gate rules and 250 ms skew", "frozen model, training data and seed", "policies", "outcome definition", "unit of analysis", "bootstrap method"],
+  "plan": {"plan_seed": 20261206, "configurations": "first 30 configurations in plan order", "repeats": 3, "physical_action_arms": 360, "seed_check": "20261206 not used by any earlier study (searched all branches on 2026-11-29)"},
+  "hypotheses": {
+    "H4_primary": "With timing matched, misattribution changes the ungated selector's outcome: mean success of AI_naive minus AI_clean under misattributed_one differs from zero (two-sided 95% interval excludes zero)",
+    "H1_replication": "On stale_all, AI_naive minus AI_clean < 0",
+    "H2_replication": "Pooled over stale_all and misattributed_one, AI_gate_runbook minus AI_naive > 0",
+    "H3_replication": "Pooled over all four faults, AI_gate_runbook minus AI_gate_monitor > 0"
+  },
+  "secondary_registered": ["selector abstention reason per condition, recorded directly by the scoring code", "share of episodes in which misattribution changed any selector input feature, and among those, how often the selector's action changed", "gate admission rate for misattributed_one compared with clean", "decision changes relative to clean for every condition", "successes, budget breaches and failed requests for every policy and condition"],
+  "interpretation_rule": "A hypothesis meeting its numerical criterion is reported as statistically supported; its causal reading is stated separately and only where the diagnosis supports it.",
+  "voiding": "As in the original protocol. Results are written to results/main-snapshot.json."
+}
