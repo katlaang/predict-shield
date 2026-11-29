@@ -1,0 +1,123 @@
+name: Paper 8 live telemetry faults (P8-LIVE-20261128)
+
+on:
+  push:
+    branches: [research/paper8-live-telemetry]
+    paths: [".github/workflows/paper8-live-telemetry.yml"]
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: 'pilot (seed 20261204, 2 configurations) or main (seed 20261205, 30 configurations)'
+        default: 'pilot'
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r experiment-b/requirements-ml.txt
+      - working-directory: experiment-d/telemetry-live
+        env:
+          PYTHONPATH: ${{ github.workspace }}/experiment-b/mechanism-lab:${{ github.workspace }}/engine
+        run: python -m unittest test_live -v
+
+  physical:
+    needs: unit-tests
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    permissions:
+      contents: write
+      actions: read
+    defaults:
+      run:
+        working-directory: experiment-b/mechanism-lab
+    env:
+      PYTHONPATH: ${{ github.workspace }}/experiment-b/mechanism-lab:${{ github.workspace }}/experiment-d/telemetry-live:${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r ../requirements-ml.txt
+      - name: Registered stage parameters
+        run: |
+          case "${{ github.event.inputs.stage }}" in
+            pilot) echo "SEED=20261204" >> $GITHUB_ENV; echo "N=2" >> $GITHUB_ENV ;;
+            main)  echo "SEED=20261205" >> $GITHUB_ENV; echo "N=30" >> $GITHUB_ENV ;;
+            *) echo "Unregistered stage"; exit 1 ;;
+          esac
+          test ! -e "../../experiment-d/telemetry-live/results/${{ github.event.inputs.stage }}.json" || { echo "Stage already recorded"; exit 1; }
+      - name: Historical training records
+        uses: actions/download-artifact@v4
+        with:
+          name: mechanism-scored-records
+          run-id: 44879497946
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/historical
+      - name: Freeze the model before any new physical outcome
+        run: |
+          mkdir -p reports
+          python train.py --records "$RUNNER_TEMP/historical/results/scored" \
+            --report reports/historical-training-report.json --export-model "$RUNNER_TEMP/model.joblib"
+          sha256sum "$RUNNER_TEMP/model.joblib" | cut -d' ' -f1 | tee reports/model.sha256
+          python plan.py --version v3.1 --seed "$SEED" --output plans/p8
+      - name: Disposable lab credentials
+        run: |
+          for name in LAB_CONTROL_TOKEN LAB_ORACLE_TOKEN LAB_INTERNAL_TOKEN; do
+            value="$(python -c 'import secrets;print(secrets.token_urlsafe(32))')"
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+      - name: Start the physical testbed
+        run: docker compose up --build -d
+      - name: Require real v2 telemetry before any action
+        run: |
+          python - <<'PY'
+          import os
+          from pilot import operator_telemetry, ENFORCERS, wait_ready
+          wait_ready()
+          rows = operator_telemetry(os.environ["LAB_CONTROL_TOKEN"])
+          assert len(rows) == len(ENFORCERS) and all(r["observed"] for r in rows), rows
+          print("preflight: 4 of 4 operator nodes observed")
+          PY
+      - name: Physical arms with live telemetry faults
+        run: |
+          python ../../experiment-d/telemetry-live/run_live.py --plan plans/p8 --records results/p8 \
+            --variants "$RUNNER_TEMP/variants" --plan-seed "$SEED" --configurations "$N"
+      - name: Score as registered
+        run: |
+          mkdir -p ../../experiment-d/telemetry-live/results
+          python ../../experiment-d/telemetry-live/evaluate_live.py --records results/p8 --variants "$RUNNER_TEMP/variants" \
+            --model "$RUNNER_TEMP/model.joblib" --model-sha256 "$(cat reports/model.sha256)" \
+            --output "../../experiment-d/telemetry-live/results/${{ github.event.inputs.stage }}.json"
+      - name: Commit the scored result
+        run: |
+          cd ../..
+          git config user.name katlaang
+          git config user.email katlaang@users.noreply.github.com
+          git add "experiment-d/telemetry-live/results/${{ github.event.inputs.stage }}.json"
+          git commit -m "paper8: ${{ github.event.inputs.stage }} result (run ${{ github.run_id }})"
+          git pull --rebase origin ${{ github.ref_name }}
+          git push origin HEAD:${{ github.ref_name }}
+      - name: Preserve raw records and telemetry variants
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: paper8-live-${{ github.event.inputs.stage }}-raw
+          path: |
+            experiment-b/mechanism-lab/results/p8/
+            experiment-b/mechanism-lab/reports/
+            ${{ runner.temp }}/variants/
+          retention-days: 90
+          if-no-files-found: warn
+      - name: Dispose of the lab
+        if: always()
+        run: docker compose down --remove-orphans --volumes
