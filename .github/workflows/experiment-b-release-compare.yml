@@ -1,0 +1,55 @@
+name: Experiment B authentic application release comparison
+on:
+  push:
+    branches: [feat/experiment-b-inline-oracle-lab-20261129]
+    paths:
+      - 'experiment-b/inline-oracle-lab/actual_release_compare.py'
+      - '.github/workflows/experiment-b-release-compare.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  authentic-juice-shop-releases:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pull and resolve published release image digests
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/ps-release-evidence
+          docker pull bkimminich/juice-shop:v19.2.1
+          docker pull bkimminich/juice-shop:v20.0.0
+          OLD="$(docker image inspect bkimminich/juice-shop:v19.2.1 --format '{{index .RepoDigests 0}}')"
+          NEW="$(docker image inspect bkimminich/juice-shop:v20.0.0 --format '{{index .RepoDigests 0}}')"
+          test "$OLD" != "$NEW"
+          echo "OLD_IMAGE=$OLD" >> "$GITHUB_ENV"
+          echo "NEW_IMAGE=$NEW" >> "$GITHUB_ENV"
+          printf 'v19.2.1: %s\nv20.0.0: %s\n' "$OLD" "$NEW" > /tmp/ps-release-evidence/image-digests.txt
+      - name: Start isolated actual release versions
+        run: |
+          docker run -d --name ps-juice-19 -p 127.0.0.1:19091:3000 -e PORT=3000 -e NODE_ENV=production "$OLD_IMAGE"
+          docker run -d --name ps-juice-20 -p 127.0.0.1:19092:3000 -e PORT=3000 -e NODE_ENV=production "$NEW_IMAGE"
+          for i in $(seq 1 110); do
+            if curl -fsS http://127.0.0.1:19091/ -o /dev/null && curl -fsS http://127.0.0.1:19092/ -o /dev/null; then exit 0; fi
+            sleep 3
+          done
+          exit 1
+      - name: Measure real HTTP response-schema deltas
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          python actual_release_compare.py
+          cp release-drift-measured.json /tmp/ps-release-evidence/
+      - name: Collect isolated application logs
+        if: always()
+        run: |
+          docker logs ps-juice-19 > /tmp/ps-release-evidence/old.log 2>&1 || true
+          docker logs ps-juice-20 > /tmp/ps-release-evidence/new.log 2>&1 || true
+          cp experiment-b/inline-oracle-lab/release-drift-measured.json /tmp/ps-release-evidence/ 2>/dev/null || true
+          docker rm -f ps-juice-19 ps-juice-20 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-juice-shop-release-comparison-${{ github.run_id }}
+          path: /tmp/ps-release-evidence/
+          if-no-files-found: warn
