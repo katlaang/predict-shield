@@ -1,0 +1,94 @@
+name: Experiment B inline golden-trial smoke
+on:
+  push:
+    branches: [feat/experiment-b-inline-oracle-lab-20261129]
+    paths:
+      - 'experiment-b/inline-oracle-lab/**'
+      - '.github/workflows/experiment-b-inline-golden.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  golden-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check evidence and oracle unit tests
+        working-directory: experiment-b/inline-oracle-lab
+        run: python -m unittest discover -s tests -v
+      - name: Pull application and CRS images and resolve immutable OCI digests
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          touch artifacts/crs-control.json artifacts/crs-experimental.json
+          chmod 666 artifacts/crs-control.json artifacts/crs-experimental.json
+          docker pull bkimminich/juice-shop:v19.2.1
+          docker pull owasp/modsecurity-crs:nginx
+          J=$(docker image inspect bkimminich/juice-shop:v19.2.1 --format '{{index .RepoDigests 0}}')
+          C=$(docker image inspect owasp/modsecurity-crs:nginx --format '{{index .RepoDigests 0}}')
+          case "$J" in *@sha256:*) ;; *) echo "Bad Juice Shop digest"; exit 1;; esac
+          case "$C" in *@sha256:*) ;; *) echo "Bad CRS digest"; exit 1;; esac
+          echo "JUICE_IMAGE=$J" >> "$GITHUB_ENV"
+          echo "CRS_IMAGE=$C" >> "$GITHUB_ENV"
+          J="$J" C="$C" python - <<'PY'
+          import os,json,pathlib
+          pathlib.Path("artifacts/images.json").write_text(json.dumps({
+            "juice_digest":os.environ["J"],"crs_digest":os.environ["C"]},sort_keys=True,indent=2)+"\n")
+          PY
+      - name: Start isolated dual-arm Docker lab
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          docker compose -f compose.yml up -d --build
+          for i in $(seq 1 120); do
+            if curl -fsS http://127.0.0.1:18080/ -o /dev/null &&
+               curl -fsS http://127.0.0.1:18081/__ps_health -o /dev/null &&
+               curl -fsS http://127.0.0.1:19001/api/Challenges/ -o /dev/null &&
+               curl -fsS http://127.0.0.1:19002/api/Challenges/ -o /dev/null; then
+              echo "Both replicas, CRS and verified model gateway available"
+              exit 0
+            fi
+            sleep 3
+          done
+          docker compose logs --no-color > artifacts/docker-compose.log
+          exit 1
+      - name: Execute physical paired benign and controlled login trials
+        working-directory: experiment-b/inline-oracle-lab
+        run: python -m lab.golden_trial --image-manifest artifacts/images.json --out artifacts
+      - name: Verify ledger and audit artifacts
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          python - <<'PY'
+          from lab.evidence import EvidenceStore
+          import pathlib,json
+          p=pathlib.Path("artifacts")
+          store=EvidenceStore(p/"evidence.sqlite3")
+          count=store.verify()["records"]
+          store.close()
+          report=json.loads((p/"summary.json").read_text())
+          assert count==4 and report["counts"]["pairs"]==2
+          assert len({x["request_sha256"] for x in report["trials"]})==2
+          assert all(x["crs_matched_rules"] is not None for x in report["trials"])
+          assert all(x["ai_score"] is not None for x in report["trials"] if x["arm"]=="experimental")
+          print("AUDIT VERIFIED",count,"events")
+          PY
+      - name: Collect logs and stop isolated containers
+        if: always()
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          mkdir -p artifacts
+          docker compose -f compose.yml logs --no-color > artifacts/docker-compose.log 2>&1 || true
+          docker compose -f compose.yml ps -a > artifacts/containers.txt 2>&1 || true
+          docker compose -f compose.yml down -v --remove-orphans || true
+      - name: Upload immutable run evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: experiment-b-inline-golden-${{ github.run_id }}
+          path: experiment-b/inline-oracle-lab/artifacts/
+          if-no-files-found: warn
+          retention-days: 90
