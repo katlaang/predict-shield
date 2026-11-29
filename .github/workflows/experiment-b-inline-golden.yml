@@ -136,6 +136,9 @@ jobs:
             sleep 2
           done
           python -m lab.live_profile_trial after
+      - name: Stress unknown-field poisoning without trusting traffic
+        working-directory: experiment-b/inline-oracle-lab
+        run: python -m lab.poisoning_stress
       - name: Collect logs and stop isolated containers
         if: always()
         working-directory: experiment-b/inline-oracle-lab
