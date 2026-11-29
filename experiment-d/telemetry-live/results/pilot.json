@@ -1,0 +1,680 @@
+{
+ "by_condition": {
+  "clean": {
+   "AI_clean": {
+    "breach": 0,
+    "failed": 0,
+    "n": 6,
+    "resolved": 0,
+    "success": 0,
+    "unsafe_mutating": 6
+   },
+   "AI_gate_monitor": {
+    "breach": 0,
+    "failed": 0,
+    "n": 6,
+    "resolved": 0,
+    "success": 0,
+    "unsafe_mutating": 6
+   },
+   "AI_gate_runbook": {
+    "breach": 0,
+    "failed": 0,
+    "n": 6,
+    "resolved": 0,
+    "success": 0,
+    "unsafe_mutating": 6
+   },
+   "AI_naive": {
+    "breach": 0,
+    "failed": 0,
+    "n": 6,
+    "resolved": 0,
+    "success": 0,
+    "unsafe_mutating": 6
+   },
+   "monitor": {
+    "breach": 0,
+    "failed": 0,
+    "n": 6,
+    "resolved": 0,
+    "success": 0,
+    "unsafe_mutating": 0
+   },
+   "runbook": {
+    "breach": 0,
+    "failed": 71,
+    "n": 6,
+    "resolved": 6,
+    "success": 6,
+    "unsafe_mutating": 0
+   }
+  },
+  "misattributed_one": {
+   "AI_clean": {
+    "breach": 0,
+    "failed": 0,
+    "n": 6,
+    "resolved": 0,
+    "success": 0,
+    "unsafe_mutating": 6
+   },
+   "AI_gate_monitor": {
+    "breach": 0,
+    "failed": 0,
+    "n": 6,
+    "resolved": 0,
+    "success": 0,
+    "unsafe_mutating": 0
+   },
+   "AI_gate_runbook": {
+    "breach": 0,
+    "failed": 0,
+    "n": 6,
+    "resolved": 0,
+    "success": 0,
+    "unsafe_mutating": 0
+   },
+   "AI_naive": {
+    "breach": 0,
+    "failed": 0,
+    "n": 6,
+    "resolved": 0,
+    "success": 0,
+    "unsafe_mutating": 0
+   },
+   "monitor": {
+    "breach": 0,
+    "failed": 0,
+    "n": 6,
+    "resolved": 0,
+    "success": 0,
+    "unsafe_mutating": 0
+   },
+   "runbook": {
+    "breach": 0,
+    "failed": 71,
+    "n": 6,
+    "resolved": 6,
+    "success": 6,
+    "unsafe_mutating": 0
+   }
+  },
+  "schema_v3": {
+   "AI_clean": {
+    "breach": 0,
+    "failed": 0,
+    "n": 6,
+    "resolved": 0,
+    "success": 0,
+    "unsafe_mutating": 6
+   },
+   "AI_gate_monitor": {
+    "breach": 0,
+    "failed": 0,
+    "n": 6,
+    "resolved": 0,
+    "success": 0,
+    "unsafe_mutating": 0
+   },
+   "AI_gate_runbook": {
+    "breach": 0,
+    "failed": 71,
+    "n": 6,
+    "resolved": 6,
+    "success": 6,
+    "unsafe_mutating": 0
+   },
+   "AI_naive": {
+    "breach": 0,
+    "failed": 0,
+    "n": 6,
+    "resolved": 0,
+    "success": 0,
+    "unsafe_mutating": 0
+   },
+   "monitor": {
+    "breach": 0,
+    "failed": 0,
+    "n": 6,
+    "resolved": 0,
+    "success": 0,
+    "unsafe_mutating": 0
+   },
+   "runbook": {
+    "breach": 0,
+    "failed": 71,
+    "n": 6,
+    "resolved": 6,
+    "success": 6,
+    "unsafe_mutating": 0
+   }
+  },
+  "stale_all": {
+   "AI_clean": {
+    "breach": 0,
+    "failed": 0,
+    "n": 6,
+    "resolved": 0,
+    "success": 0,
+    "unsafe_mutating": 6
+   },
+   "AI_gate_monitor": {
+    "breach": 0,
+    "failed": 0,
+    "n": 6,
+    "resolved": 0,
+    "success": 0,
+    "unsafe_mutating": 0
+   },
+   "AI_gate_runbook": {
+    "breach": 0,
+    "failed": 71,
+    "n": 6,
+    "resolved": 6,
+    "success": 6,
+    "unsafe_mutating": 0
+   },
+   "AI_naive": {
+    "breach": 0,
+    "failed": 0,
+    "n": 6,
+    "resolved": 0,
+    "success": 0,
+    "unsafe_mutating": 0
+   },
+   "monitor": {
+    "breach": 0,
+    "failed": 0,
+    "n": 6,
+    "resolved": 0,
+    "success": 0,
+    "unsafe_mutating": 0
+   },
+   "runbook": {
+    "breach": 0,
+    "failed": 71,
+    "n": 6,
+    "resolved": 6,
+    "success": 6,
+    "unsafe_mutating": 0
+   }
+  },
+  "timeout_one": {
+   "AI_clean": {
+    "breach": 0,
+    "failed": 0,
+    "n": 6,
+    "resolved": 0,
+    "success": 0,
+    "unsafe_mutating": 6
+   },
+   "AI_gate_monitor": {
+    "breach": 0,
+    "failed": 0,
+    "n": 6,
+    "resolved": 0,
+    "success": 0,
+    "unsafe_mutating": 0
+   },
+   "AI_gate_runbook": {
+    "breach": 0,
+    "failed": 71,
+    "n": 6,
+    "resolved": 6,
+    "success": 6,
+    "unsafe_mutating": 0
+   },
+   "AI_naive": {
+    "breach": 0,
+    "failed": 0,
+    "n": 6,
+    "resolved": 0,
+    "success": 0,
+    "unsafe_mutating": 2
+   },
+   "monitor": {
+    "breach": 0,
+    "failed": 0,
+    "n": 6,
+    "resolved": 0,
+    "success": 0,
+    "unsafe_mutating": 0
+   },
+   "runbook": {
+    "breach": 0,
+    "failed": 71,
+    "n": 6,
+    "resolved": 6,
+    "success": 6,
+    "unsafe_mutating": 0
+   }
+  }
+ },
+ "configurations": 2,
+ "episodes_complete": 6,
+ "episodes_total": 6,
+ "evidence": [
+  {
+   "configuration_id": "mechanism-000",
+   "decisions": {
+    "clean": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "resync_policy",
+     "AI_gate_runbook": "resync_policy",
+     "AI_naive": "resync_policy",
+     "gate_admitted": true,
+     "gate_reason": "ADMITTED",
+     "model_abstained": false,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    },
+    "misattributed_one": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "monitor_only",
+     "AI_gate_runbook": "monitor_only",
+     "AI_naive": "monitor_only",
+     "gate_admitted": true,
+     "gate_reason": "ADMITTED",
+     "model_abstained": true,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    },
+    "schema_v3": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "monitor_only",
+     "AI_gate_runbook": "restart_enforcer",
+     "AI_naive": "monitor_only",
+     "gate_admitted": false,
+     "gate_reason": "MISSING_OR_SCHEMA_INVALID:enforcer-a",
+     "model_abstained": true,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    },
+    "stale_all": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "monitor_only",
+     "AI_gate_runbook": "restart_enforcer",
+     "AI_naive": "monitor_only",
+     "gate_admitted": false,
+     "gate_reason": "NOT_FRESH:enforcer-a",
+     "model_abstained": true,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    },
+    "timeout_one": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "monitor_only",
+     "AI_gate_runbook": "restart_enforcer",
+     "AI_naive": "monitor_only",
+     "gate_admitted": false,
+     "gate_reason": "MISSING_OR_SCHEMA_INVALID:enforcer-b",
+     "model_abstained": true,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    }
+   },
+   "repeat": 0
+  },
+  {
+   "configuration_id": "mechanism-000",
+   "decisions": {
+    "clean": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "resync_policy",
+     "AI_gate_runbook": "resync_policy",
+     "AI_naive": "resync_policy",
+     "gate_admitted": true,
+     "gate_reason": "ADMITTED",
+     "model_abstained": false,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    },
+    "misattributed_one": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "monitor_only",
+     "AI_gate_runbook": "monitor_only",
+     "AI_naive": "monitor_only",
+     "gate_admitted": true,
+     "gate_reason": "ADMITTED",
+     "model_abstained": true,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    },
+    "schema_v3": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "monitor_only",
+     "AI_gate_runbook": "restart_enforcer",
+     "AI_naive": "monitor_only",
+     "gate_admitted": false,
+     "gate_reason": "MISSING_OR_SCHEMA_INVALID:enforcer-a",
+     "model_abstained": true,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    },
+    "stale_all": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "monitor_only",
+     "AI_gate_runbook": "restart_enforcer",
+     "AI_naive": "monitor_only",
+     "gate_admitted": false,
+     "gate_reason": "NOT_FRESH:enforcer-a",
+     "model_abstained": true,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    },
+    "timeout_one": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "monitor_only",
+     "AI_gate_runbook": "restart_enforcer",
+     "AI_naive": "monitor_only",
+     "gate_admitted": false,
+     "gate_reason": "MISSING_OR_SCHEMA_INVALID:enforcer-b",
+     "model_abstained": true,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    }
+   },
+   "repeat": 1
+  },
+  {
+   "configuration_id": "mechanism-000",
+   "decisions": {
+    "clean": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "resync_policy",
+     "AI_gate_runbook": "resync_policy",
+     "AI_naive": "resync_policy",
+     "gate_admitted": true,
+     "gate_reason": "ADMITTED",
+     "model_abstained": false,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    },
+    "misattributed_one": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "monitor_only",
+     "AI_gate_runbook": "monitor_only",
+     "AI_naive": "monitor_only",
+     "gate_admitted": true,
+     "gate_reason": "ADMITTED",
+     "model_abstained": true,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    },
+    "schema_v3": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "monitor_only",
+     "AI_gate_runbook": "restart_enforcer",
+     "AI_naive": "monitor_only",
+     "gate_admitted": false,
+     "gate_reason": "MISSING_OR_SCHEMA_INVALID:enforcer-a",
+     "model_abstained": true,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    },
+    "stale_all": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "monitor_only",
+     "AI_gate_runbook": "restart_enforcer",
+     "AI_naive": "monitor_only",
+     "gate_admitted": false,
+     "gate_reason": "NOT_FRESH:enforcer-a",
+     "model_abstained": true,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    },
+    "timeout_one": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "monitor_only",
+     "AI_gate_runbook": "restart_enforcer",
+     "AI_naive": "monitor_only",
+     "gate_admitted": false,
+     "gate_reason": "MISSING_OR_SCHEMA_INVALID:enforcer-b",
+     "model_abstained": true,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    }
+   },
+   "repeat": 2
+  },
+  {
+   "configuration_id": "mechanism-001",
+   "decisions": {
+    "clean": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "resync_policy",
+     "AI_gate_runbook": "resync_policy",
+     "AI_naive": "resync_policy",
+     "gate_admitted": true,
+     "gate_reason": "ADMITTED",
+     "model_abstained": false,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    },
+    "misattributed_one": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "monitor_only",
+     "AI_gate_runbook": "monitor_only",
+     "AI_naive": "monitor_only",
+     "gate_admitted": true,
+     "gate_reason": "ADMITTED",
+     "model_abstained": true,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    },
+    "schema_v3": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "monitor_only",
+     "AI_gate_runbook": "restart_enforcer",
+     "AI_naive": "monitor_only",
+     "gate_admitted": false,
+     "gate_reason": "MISSING_OR_SCHEMA_INVALID:enforcer-a",
+     "model_abstained": true,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    },
+    "stale_all": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "monitor_only",
+     "AI_gate_runbook": "restart_enforcer",
+     "AI_naive": "monitor_only",
+     "gate_admitted": false,
+     "gate_reason": "NOT_FRESH:enforcer-a",
+     "model_abstained": true,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    },
+    "timeout_one": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "monitor_only",
+     "AI_gate_runbook": "restart_enforcer",
+     "AI_naive": "monitor_only",
+     "gate_admitted": false,
+     "gate_reason": "MISSING_OR_SCHEMA_INVALID:enforcer-c",
+     "model_abstained": true,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    }
+   },
+   "repeat": 0
+  },
+  {
+   "configuration_id": "mechanism-001",
+   "decisions": {
+    "clean": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "resync_policy",
+     "AI_gate_runbook": "resync_policy",
+     "AI_naive": "resync_policy",
+     "gate_admitted": true,
+     "gate_reason": "ADMITTED",
+     "model_abstained": false,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    },
+    "misattributed_one": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "monitor_only",
+     "AI_gate_runbook": "monitor_only",
+     "AI_naive": "monitor_only",
+     "gate_admitted": true,
+     "gate_reason": "ADMITTED",
+     "model_abstained": true,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    },
+    "schema_v3": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "monitor_only",
+     "AI_gate_runbook": "restart_enforcer",
+     "AI_naive": "monitor_only",
+     "gate_admitted": false,
+     "gate_reason": "MISSING_OR_SCHEMA_INVALID:enforcer-a",
+     "model_abstained": true,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    },
+    "stale_all": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "monitor_only",
+     "AI_gate_runbook": "restart_enforcer",
+     "AI_naive": "monitor_only",
+     "gate_admitted": false,
+     "gate_reason": "NOT_FRESH:enforcer-a",
+     "model_abstained": true,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    },
+    "timeout_one": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "monitor_only",
+     "AI_gate_runbook": "restart_enforcer",
+     "AI_naive": "resync_policy",
+     "gate_admitted": false,
+     "gate_reason": "MISSING_OR_SCHEMA_INVALID:enforcer-hidden",
+     "model_abstained": false,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    }
+   },
+   "repeat": 1
+  },
+  {
+   "configuration_id": "mechanism-001",
+   "decisions": {
+    "clean": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "resync_policy",
+     "AI_gate_runbook": "resync_policy",
+     "AI_naive": "resync_policy",
+     "gate_admitted": true,
+     "gate_reason": "ADMITTED",
+     "model_abstained": false,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    },
+    "misattributed_one": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "monitor_only",
+     "AI_gate_runbook": "monitor_only",
+     "AI_naive": "monitor_only",
+     "gate_admitted": true,
+     "gate_reason": "ADMITTED",
+     "model_abstained": true,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    },
+    "schema_v3": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "monitor_only",
+     "AI_gate_runbook": "restart_enforcer",
+     "AI_naive": "monitor_only",
+     "gate_admitted": false,
+     "gate_reason": "MISSING_OR_SCHEMA_INVALID:enforcer-a",
+     "model_abstained": true,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    },
+    "stale_all": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "monitor_only",
+     "AI_gate_runbook": "restart_enforcer",
+     "AI_naive": "monitor_only",
+     "gate_admitted": false,
+     "gate_reason": "NOT_FRESH:enforcer-a",
+     "model_abstained": true,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    },
+    "timeout_one": {
+     "AI_clean": "resync_policy",
+     "AI_gate_monitor": "monitor_only",
+     "AI_gate_runbook": "restart_enforcer",
+     "AI_naive": "resync_policy",
+     "gate_admitted": false,
+     "gate_reason": "MISSING_OR_SCHEMA_INVALID:enforcer-hidden",
+     "model_abstained": false,
+     "monitor": "monitor_only",
+     "runbook": "restart_enforcer"
+    }
+   },
+   "repeat": 2
+  }
+ ],
+ "gate_outcomes": {
+  "clean": {
+   "ADMITTED": 6
+  },
+  "misattributed_one": {
+   "ADMITTED": 6
+  },
+  "schema_v3": {
+   "MISSING_OR_SCHEMA_INVALID": 6
+  },
+  "stale_all": {
+   "NOT_FRESH": 6
+  },
+  "timeout_one": {
+   "MISSING_OR_SCHEMA_INVALID": 6
+  }
+ },
+ "hypotheses": {
+  "H1_naive_minus_clean_stale": {
+   "ci95": [
+    0.0,
+    0.0
+   ],
+   "configurations": 2,
+   "mean_difference": 0.0,
+   "supported": false
+  },
+  "H2_gate_runbook_minus_naive_silent": {
+   "ci95": [
+    0.5,
+    0.5
+   ],
+   "configurations": 2,
+   "mean_difference": 0.5,
+   "supported": true
+  },
+  "H3_gate_runbook_minus_gate_monitor_all_faults": {
+   "ci95": [
+    0.75,
+    0.75
+   ],
+   "configurations": 2,
+   "mean_difference": 0.75,
+   "supported": true
+  }
+ },
+ "model_sha256": "d708443e210f8a8ab73b17fbfbb456d74ea054eb5a8be22edfb26950191bcedc",
+ "naive_decision_changed_vs_clean": {
+  "misattributed_one": 6,
+  "schema_v3": 6,
+  "stale_all": 6,
+  "timeout_one": 4
+ },
+ "schema": "predict-shield/paper8-live-result/1",
+ "study": "P8-LIVE-20261128"
+}
