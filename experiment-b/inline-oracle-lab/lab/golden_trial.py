@@ -52,7 +52,7 @@ def main():
     ]
     ledger=EvidenceStore(out/"evidence.sqlite3")
     try:
-        results=[]
+        results=[]\n        proof_records=[]
         for name,method,target,body in cases:
             trial="golden-"+name+"-"+uuid.uuid4().hex[:12]
             request_hash=sha(canonical_request(method,target,body))
@@ -76,7 +76,7 @@ def main():
                         "evidence_sha256":None,"note":"Benign traffic, no exploit success intended"}
                 if before is not None:
                     proof=token_evidence(payload)
-                    oracle=challenge_delta(before,after,isolated=True,independent_evidence=proof)
+                    artifact={"trial_id":trial,"arm":arm,"before":before,"after":after,\n                              "authentication_token_sha256":sha(proof) if proof else None,\n                              "http_status":status}\n                    proof_bytes=json.dumps(artifact,sort_keys=True,separators=(",",":")).encode()\n                    proof_records.append({"proof":artifact,"sha256":sha(proof_bytes)})\n                    oracle=challenge_delta(before,after,isolated=True,\n                                           independent_evidence=proof_bytes if proof else None)
                 detectors={"ai_field_score":score,
                            "ai_field_alert":headers.get("X-PS-Field-Alert") if arm=="experimental" else None,
                            "ai_structural_novelty":float(headers["X-PS-Structural-Score"]) if arm=="experimental" else None,
@@ -93,7 +93,7 @@ def main():
                     "oracle":oracle["verdict"],"evidence_row_hash":head})
             assert pair[0]["request_sha256"]==pair[1]["request_sha256"]
             results.extend(pair)
-        manifest=ledger.export(out/"evidence.jsonl")
+        (out/"oracle-proofs.jsonl").write_text("".join(json.dumps(x,sort_keys=True)+"\\n" for x in proof_records))\n        manifest=ledger.export(out/"evidence.jsonl")
         summary={"status":"physical_lab_smoke_only","counts":{"requests":len(results),"pairs":len(cases)},
                  "trials":results,"evidence":manifest,"images":images,
                  "limitations":"Oracle may remain inconclusive. CRS score may be null unless the audit exposes a numeric anomaly score. No full multimodal AI, no claimed incremental verified detection."}
