@@ -56,6 +56,39 @@ def budget_aware(bundle: dict, pre: dict, budget: int, restart_permitted: bool) 
     return "restart_enforcer" if failures + radius <= budget else "monitor_only"
 
 
+REJECTING = ("timeout_one", "schema_v3", "stale_all")
+
+
+def intervals(per: dict) -> dict:
+    """Descriptive, exploratory: configuration-level means with the registered bootstrap (same seed)."""
+    import numpy as np
+    cfgs = sorted(per)
+
+    def rate(c, cond, pol, m):
+        return float(np.mean(per[c][cond][pol][m]))
+
+    def level(cond, pol, m):
+        x = np.array([rate(c, cond, pol, m) for c in cfgs])
+        return {"mean": float(x.mean()), "ci95": ev.boot(x)}
+
+    def diff(pa, pb, conds, m="success"):
+        x = np.array([np.mean([rate(c, k, pa, m) - rate(c, k, pb, m) for k in conds]) for c in cfgs])
+        return {"mean_difference": float(x.mean()), "ci95": ev.boot(x), "configurations": len(cfgs)}
+    out = {"note": "post hoc, exploratory, descriptive; configuration bootstrap, seed %d" % ev.BOOT_SEED,
+           "decision_change_rate": {k: level(k, "_decision", "changed") for k in lf.CONDITIONS if k != "clean"},
+           "naive_minus_clean_success": {k: diff("AI_naive", "AI_clean", [k]) for k in lf.CONDITIONS if k != "clean"},
+           "contrasts": {
+               "tolerant_monitor_minus_gate_monitor_timeout": diff("AI_tolerant_monitor", "AI_gate_monitor", ["timeout_one"]),
+               "tolerant_monitor_minus_gate_monitor_clean": diff("AI_tolerant_monitor", "AI_gate_monitor", ["clean"]),
+               "budgetaware_minus_gate_monitor_rejecting": diff("AI_gate_budgetaware", "AI_gate_monitor", list(REJECTING)),
+               "budgetaware_minus_gate_runbook_rejecting": diff("AI_gate_budgetaware", "AI_gate_runbook", list(REJECTING)),
+               "budgetaware_minus_gate_runbook_rejecting_breach": diff("AI_gate_budgetaware", "AI_gate_runbook", list(REJECTING), "breach"),
+               "ai_clean_minus_runbook_clean": diff("AI_clean", "runbook", ["clean"]),
+               "ai_clean_minus_runbook_clean_breach": diff("AI_clean", "runbook", ["clean"], "breach"),
+           }}
+    return out
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--records", type=Path, required=True)
@@ -64,6 +97,7 @@ def main() -> None:
     p.add_argument("--model-sha256", required=True)
     p.add_argument("--plan-seed", type=int, required=True)
     p.add_argument("--output", type=Path, required=True)
+    p.add_argument("--intervals", type=Path, default=None, help="also write configuration-clustered descriptive intervals")
     a = p.parse_args()
     bundle = load_local_bundle(a.model, trusted_sha256=a.model_sha256)
     choose = make_trusted_lab_model_policy(bundle)
@@ -73,6 +107,7 @@ def main() -> None:
     strata = defaultdict(lambda: defaultdict(lambda: defaultdict(lambda: {"success": 0, "n": 0})))
     transitions = defaultdict(Counter)
     ceiling = Counter()
+    per = defaultdict(lambda: defaultdict(lambda: defaultdict(lambda: defaultdict(list))))  # cfg->cond->pol->metric->[x]
     for e in eps:
         arms = e["arms"]
         cfg = configs[e["configuration_id"]]
@@ -97,10 +132,13 @@ def main() -> None:
             picks["AI_gate_budgetaware"] = (picks["AI_naive"] if picks["gate_admitted"]
                                            else budget_aware(bundle, pre, base["budget"], base["restart_permitted"]))
             transitions[cond][f"{picks['AI_clean']}->{picks['AI_naive']}"] += 1
+            per[e["configuration_id"]][cond]["_decision"]["changed"].append(float(picks["AI_naive"] != picks["AI_clean"]))
             for pol in POLICIES:
                 o = ev.outcome(arms[picks[pol]])
                 t = succ[cond][pol]["all"]
                 t["n"] += 1; t["success"] += int(o["success"]); t["breach"] += int(o["breach"]); t["failed"] += o["failed"]
+                for m in ("success", "breach"):
+                    per[e["configuration_id"]][cond][pol][m].append(float(o[m]))
                 for key in (cls, auth):
                     s = strata[cond][pol][key]
                     s["n"] += 1; s["success"] += int(o["success"])
@@ -111,6 +149,10 @@ def main() -> None:
            "strata": {c: {p: dict(v) for p, v in d.items()} for c, d in strata.items()},
            "transitions": {c: dict(v) for c, v in transitions.items()},
            "hindsight_ceiling": dict(ceiling)}
+    if a.intervals:
+        a.intervals.write_text(json.dumps(intervals(per), indent=1, sort_keys=True) + "\n")
+        print("INTERVALS", a.intervals.read_text())
+        return
     a.output.parent.mkdir(parents=True, exist_ok=True)
     a.output.write_text(json.dumps(out, indent=1, sort_keys=True) + "\n")
     for c, d in out["outcomes"].items():

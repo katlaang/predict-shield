@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       stage:
-        description: 'pilot, main, main-snapshot (amendment 1), diagnose, or posthoc'
+        description: 'pilot, main, main-snapshot (amendment 1), diagnose, posthoc, or posthoc-intervals'
         default: 'pilot'
 
 permissions:
@@ -30,7 +30,7 @@ jobs:
 
   physical:
     needs: unit-tests
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.stage != 'diagnose' && github.event.inputs.stage != 'posthoc'
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.stage != 'diagnose' && github.event.inputs.stage != 'posthoc' && github.event.inputs.stage != 'posthoc-intervals'
     runs-on: ubuntu-latest
     timeout-minutes: 200
     permissions:
@@ -174,7 +174,7 @@ jobs:
 
   posthoc:
     needs: unit-tests
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.stage == 'posthoc'
+    if: github.event_name == 'workflow_dispatch' && (github.event.inputs.stage == 'posthoc' || github.event.inputs.stage == 'posthoc-intervals')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -213,19 +213,22 @@ jobs:
         run: |
           python train.py --records "$RUNNER_TEMP/historical/results/scored" --report /tmp/r.json --export-model "$RUNNER_TEMP/model.joblib"
           H=$(sha256sum "$RUNNER_TEMP/model.joblib" | cut -d' ' -f1); echo "$H"
+          EXTRA=""; FILES="experiment-d/telemetry-live/results/posthoc-main.json experiment-d/telemetry-live/results/posthoc-snapshot.json"
           for pair in main:20261205 snapshot:20261206; do
+            if [ "${{ github.event.inputs.stage }}" = "posthoc-intervals" ]; then EXTRA="--intervals ../../experiment-d/telemetry-live/results/posthoc-intervals-${pair%%:*}.json"; fi
             name=${pair%%:*}; seed=${pair##*:}
             test "$H" = "$(find $RUNNER_TEMP/$name -name model.sha256 -exec cat {} \; | head -1)"
             REC=$(dirname "$(find "$RUNNER_TEMP/$name" -type d -name pre_action | head -1)")
             VAR=$(dirname "$(find "$RUNNER_TEMP/$name" -name '*.json' -path '*variants*' | head -1)")
             python ../../experiment-d/telemetry-live/posthoc_live.py --records "$REC" --variants "$VAR" \
               --model "$RUNNER_TEMP/model.joblib" --model-sha256 "$H" --plan-seed "$seed" \
-              --output ../../experiment-d/telemetry-live/results/posthoc-$name.json
+              --output ../../experiment-d/telemetry-live/results/posthoc-$name.json $EXTRA
           done
           cd ../..
           git config user.name katlaang
           git config user.email katlaang@users.noreply.github.com
-          git add experiment-d/telemetry-live/posthoc_live.py experiment-d/telemetry-live/results/posthoc-main.json experiment-d/telemetry-live/results/posthoc-snapshot.json
-          git commit -m "paper8: post hoc read-only analyses of both studies (run ${{ github.run_id }})"
+          if [ "${{ github.event.inputs.stage }}" = "posthoc-intervals" ]; then FILES="experiment-d/telemetry-live/results/posthoc-intervals-main.json experiment-d/telemetry-live/results/posthoc-intervals-snapshot.json"; fi
+          git add experiment-d/telemetry-live/posthoc_live.py $FILES
+          git commit -m "paper8: ${{ github.event.inputs.stage }} read-only analysis of both studies (run ${{ github.run_id }})"
           git pull --rebase origin ${{ github.ref_name }}
           git push origin HEAD:${{ github.ref_name }}
