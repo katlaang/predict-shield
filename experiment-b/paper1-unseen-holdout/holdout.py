@@ -127,7 +127,7 @@ def main():
     a=argparse.ArgumentParser();a.add_argument("--candidate",required=True,type=Path)
     opts=a.parse_args()
     freeze,bundle=model.verify(HERE.parent/"dvwa-correlation-v3"/"frozen",FREEZE)
-    raw=opts.candidate.read_bytes().strip()
+    raw=opts.candidate.read_bytes()
     if hashlib.sha256(raw).hexdigest()!=CANDIDATE_SHA:
         raise SystemExit("Unchanged candidate SHA does not match pinned prior-run artifact")
     candidate=json.loads(raw);validate_unseen(candidate)
