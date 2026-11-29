@@ -1,0 +1,31 @@
+services:
+  db:
+    image: mariadb:11
+    environment:
+      MARIADB_ROOT_PASSWORD: ps-lab-root
+      MARIADB_DATABASE: dvwa
+      MARIADB_USER: dvwa
+      MARIADB_PASSWORD: "p@ssw0rd"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    networks: [isolated_lab]
+  lab:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    network_mode: "service:db"
+    cap_add: [SYS_PTRACE]
+    security_opt: ["seccomp:unconfined"]
+    init: true
+    working_dir: /workspace/experiment-b/paper1-benign-adaptation
+    volumes: ["../..:/workspace:rw"]
+    command: ["python", "campaign.py"]
+networks:
+  isolated_lab:
+    internal: false
