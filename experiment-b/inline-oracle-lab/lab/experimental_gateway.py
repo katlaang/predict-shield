@@ -76,6 +76,13 @@ class Handler(BaseHTTPRequestHandler):
             c.request(self.command,self.path,body=body or None,headers=hdr)
             resp=c.getresponse()
             data=resp.read()
+            # Response evidence is post-execution observation, never an
+            # independently preventive score or a substitute for host telemetry.
+            post=MODEL.score(self.command,self.path,body,
+                             self.headers.get("Content-Type",""),
+                             response_status=resp.status,response_body=data)
+            response_headers["X-PS-Response-Shift"]=str(post["response_shift"])
+            response_headers["X-PS-Response-Alert"]=str(bool(post["response_alert"])).lower()
             elapsed=(time.monotonic_ns()-start)/1e6
             self.send_response(resp.status)
             for k,v in resp.getheaders():
@@ -92,7 +99,9 @@ class Handler(BaseHTTPRequestHandler):
             print(json.dumps({"trial_id":tid,"score":score["score"],
                     "field_alert":score["alert"],"libinjection_flag":signature["libinjection_flag"],
                     "policy":policy,"model":score["version"],"latency_ms":elapsed,
-                    "crs_score":None,"crs_executed":True}),flush=True)
+                    "crs_score":None,"crs_executed":True,
+                    "post_response_shift":post["response_shift"],
+                    "post_response_alert":post["response_alert"]}),flush=True)
         except Exception as e:
             print(json.dumps({"gateway_error_type":type(e).__name__}),flush=True)
             try:self.send_error(502)
