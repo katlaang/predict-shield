@@ -40,6 +40,11 @@ jobs:
           pathlib.Path("artifacts/images.json").write_text(json.dumps({
             "juice_digest":os.environ["J"],"crs_digest":os.environ["C"]},sort_keys=True,indent=2)+"\n")
           PY
+      - name: Install host syscall tracer and offline scorer dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y strace
+          python -m pip install "numpy==2.3.4" "scikit-learn==1.7.2"
       - name: Start isolated dual-arm Docker lab
         working-directory: experiment-b/inline-oracle-lab
         run: |
@@ -56,9 +61,32 @@ jobs:
           done
           docker compose logs --no-color > artifacts/docker-compose.log
           exit 1
+      - name: Attach real syscall tracer to isolated experimental app process
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          set -euo pipefail
+          ID="$(docker compose -f compose.yml ps -q app_experimental)"
+          PID="$(docker inspect --format '{{.State.Pid}}' "$ID")"
+          test "$PID" -gt 1
+          sudo strace -f -ttt -qq -s 256 -e trace=execve,connect,openat \
+            -o artifacts/host-experimental.strace -p "$PID" \
+            > artifacts/strace.stdout 2> artifacts/strace.stderr &
+          echo $! > artifacts/strace.pid
+          sleep 3
+          kill -0 "$(cat artifacts/strace.pid)"
+          echo "Real host tracer attached to application PID $PID"
       - name: Execute physical paired benign and controlled login trials
         working-directory: experiment-b/inline-oracle-lab
         run: python -m lab.golden_trial --image-manifest artifacts/images.json --out artifacts
+      - name: Freeze syscall trace and score true post-execution four-component model
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          sudo kill -INT "$(cat artifacts/strace.pid)" || true
+          sleep 2
+          test -s artifacts/host-experimental.strace
+          python posthoc_fusion.py --evidence artifacts/evidence.jsonl \
+            --trace artifacts/host-experimental.strace \
+            --out artifacts/full-fusion-posthoc.json
       - name: Verify ledger and audit artifacts
         working-directory: experiment-b/inline-oracle-lab
         run: |
