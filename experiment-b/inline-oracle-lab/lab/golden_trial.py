@@ -65,11 +65,19 @@ def main():
                 audit=wait_for_audit(out/("crs-"+arm+".json"),trial)
                 if status==599 or status>=500:raise AssertionError("Bad upstream HTTP response "+str(status))
                 score=None
+                signature=None
+                policy=None
                 model_version="not_applied"
                 if arm=="experimental":
                     if "X-PS-Field-Score" not in headers or "X-PS-Profile-Freeze" not in headers:
                         raise AssertionError("Experimental AI score is missing")
                     score=float(headers["X-PS-Field-Score"])
+                    if headers.get("X-PS-Libinjection") not in ("true","false"):
+                        raise AssertionError("Native libinjection decision missing")
+                    signature=headers["X-PS-Libinjection"]=="true"
+                    policy=headers.get("X-PS-Policy")
+                    if headers.get("X-PS-Policy-Mode")!="observe" or policy!="observe":
+                        raise AssertionError("Golden trial must remain shadow-only")
                     model_version=headers["X-PS-Profile-Freeze"]
                     if model_version!="fd5d1b9314c3d2e0e14d7ccb62a63d7eb5cec0c05e34f3aa4adae09bb4550447":
                         raise AssertionError("Unexpected frozen model")
@@ -89,13 +97,17 @@ def main():
                            "ai_structural_novelty":float(headers["X-PS-Structural-Score"]) if arm=="experimental" else None,
                            "ai_value_novelty":float(headers["X-PS-Value-Score"]) if arm=="experimental" else None,
                            "ai_context_score":None,
+                           "libinjection_flag":signature,
+                           "policy_verdict":policy,
                            "crs_score":audit["crs_score"],"crs_matched_rules":audit["crs_matched_rules"],
                            "crs_audit_transaction_id":audit["transaction_id"]}
                 e=event(trial,arm,request_hash,status,images["juice_digest"],model_version,
                         score=detectors,crs=audit,oracle=oracle,latency=latency)
+                e["policy_decision"]=policy if arm=="experimental" else "allow"
                 head=ledger.append(e)
                 pair.append({"trial_id":trial,"arm":arm,"request_sha256":request_hash,
                     "response_status":status,"ai_score":score,
+                    "libinjection_flag":signature,"policy_verdict":policy,
                     "crs_matched_rules":audit["crs_matched_rules"],"crs_score":audit["crs_score"],
                     "oracle":oracle["verdict"],"evidence_row_hash":head})
             assert pair[0]["request_sha256"]==pair[1]["request_sha256"]
