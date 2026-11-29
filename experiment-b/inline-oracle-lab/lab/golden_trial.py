@@ -10,13 +10,16 @@ APPS={"control":"http://127.0.0.1:19001","experimental":"http://127.0.0.1:19002"
 def request(base,method,target,body,trial):
     headers={"X-Trial-ID":trial,"User-Agent":"PS-Authorized-Lab/1.0","Accept":"application/json","Host":"lab.example.invalid"}
     if body:headers["Content-Type"]="application/json"
+    t_send=time.time()
     start=time.monotonic_ns()
     req=urllib.request.Request(base+target,data=body or None,method=method,headers=headers)
     try:
         with urllib.request.urlopen(req,timeout=60) as r:
-            return r.status,r.read(),dict(r.headers),round((time.monotonic_ns()-start)/1e6,3)
+            payload=r.read()
+            return r.status,payload,dict(r.headers),round((time.monotonic_ns()-start)/1e6,3),t_send,time.time()
     except urllib.error.HTTPError as e:
-        return e.code,e.read(),dict(e.headers),round((time.monotonic_ns()-start)/1e6,3)
+        payload=e.read()
+        return e.code,payload,dict(e.headers),round((time.monotonic_ns()-start)/1e6,3),t_send,time.time()
 def snapshot(arm):
     req=urllib.request.Request(APPS[arm]+"/api/Challenges/",headers={"Accept":"application/json"})
     with urllib.request.urlopen(req,timeout=60) as r:return json.loads(r.read())
@@ -60,7 +63,7 @@ def main():
             pair=[]
             for arm in ("control","experimental"):
                 before=snapshot(arm) if name=="controlled-login-probe" else None
-                status,payload,headers,latency=request(URLS[arm],method,target,body,trial)
+                status,payload,headers,latency,t_send,t_recv=request(URLS[arm],method,target,body,trial)
                 after=snapshot(arm) if before is not None else None
                 audit=wait_for_audit(out/("crs-"+arm+".json"),trial)
                 if status==599 or status>=500:raise AssertionError("Bad upstream HTTP response "+str(status))
@@ -109,6 +112,11 @@ def main():
                 e=event(trial,arm,request_hash,status,images["juice_digest"],model_version,
                         score=detectors,crs=audit,oracle=oracle,latency=latency)
                 e["policy_decision"]=policy if arm=="experimental" else "allow"
+                e["request_window"]={"t_send":t_send,"t_recv":t_recv,
+                    "method":method,"target":target,"content_type":"application/json" if body else "",
+                    "request_body":body.decode("utf-8","replace"),
+                    "response_length":len(payload),
+                    "response_shift_header":response_shift}
                 head=ledger.append(e)
                 pair.append({"trial_id":trial,"arm":arm,"request_sha256":request_hash,
                     "response_status":status,"ai_score":score,
