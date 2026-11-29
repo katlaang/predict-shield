@@ -30,7 +30,7 @@ def run():
     if code!=200 or not isinstance(vehicles,list) or not vehicles:
         raise RuntimeError("Seeded Adam vehicle list absent: "+str(code))
     # Only use an ID discovered under the owner's actual authenticated session.
-    ids=[v.get("id") or v.get("carId") for v in vehicles]
+    ids=[v.get("uuid") or v.get("carId") for v in vehicles]
     car=next((str(i) for i in ids if i),None)
     if not car:raise RuntimeError("Cannot parse owner vehicle id")
     path="/identity/api/v2/vehicle/"+car+"/location"
