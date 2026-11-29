@@ -31,7 +31,7 @@ def parse(txn):
         detail=msg.get("details") or {}
         if detail.get("ruleId") is not None:matched.append(str(detail["ruleId"]))
         info=" ".join(str(msg.get(k,"")) for k in ("message","data"))+" "+str(detail.get("data",""))
-        found=re.search(r"(?:Total Inbound Anomaly Score|Inbound Anomaly Score)\s*:\s*(\d+)",info,re.I)
+        found=re.search(r"(?:Total Inbound Anomaly Score|Inbound Anomaly Score)\s*:\s*(\d+)",info,re.I)\n        if not found and str(detail.get("ruleId"))=="949110":\n            found=re.search(r"Total Score:\\s*(\\d+)",str(msg.get("message","")),re.I)
         if found:score=float(found.group(1))
     return {"trial_id":ids[0],"crs_matched_rules":sorted(set(matched)),
       "crs_score":score,"transaction_id":txn.get("unique_id") or txn.get("id"),
