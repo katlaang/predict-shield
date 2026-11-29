@@ -1,0 +1,350 @@
+{
+ "abstention_reasons": {
+  "clean": {
+   "ACTED": 85,
+   "FEATURE_OUTSIDE_TRAINING_BOUNDS:operator_max_cache_age_ms": 5
+  },
+  "misattributed_one": {
+   "FEATURE_OUTSIDE_TRAINING_BOUNDS:operator_max_cache_age_ms": 84,
+   "FEATURE_OUTSIDE_TRAINING_BOUNDS:operator_observed_count": 6
+  },
+  "schema_v3": {
+   "FEATURE_OUTSIDE_TRAINING_BOUNDS:operator_observed_count": 90
+  },
+  "stale_all": {
+   "FEATURE_OUTSIDE_TRAINING_BOUNDS:operator_max_cache_age_ms": 90
+  },
+  "timeout_one": {
+   "ACTED": 24,
+   "FEATURE_OUTSIDE_TRAINING_BOUNDS:operator_max_cache_age_ms": 55,
+   "FEATURE_OUTSIDE_TRAINING_BOUNDS:operator_observed_count": 11
+  }
+ },
+ "feature_ranges_by_condition": {
+  "clean": {
+   "cache_ttl_ms": [
+    2676,
+    29572
+   ],
+   "gateway_visible_enforcer_count": [
+    3,
+    4
+   ],
+   "initial_gateway_allowed_fraction": [
+    0.0,
+    0.875
+   ],
+   "operator_handled_event_spread": [
+    0.0,
+    2.0
+   ],
+   "operator_max_cache_age_ms": [
+    1244.0,
+    1573.0
+   ],
+   "operator_max_service_latency_ms": [
+    15.0,
+    140.0
+   ],
+   "operator_missing_count": [
+    0.0,
+    1.0
+   ],
+   "operator_observed_count": [
+    3.0,
+    4.0
+   ],
+   "operator_pending_callback_count": [
+    0.0,
+    1.0
+   ],
+   "operator_refresh_failure_count": [
+    0.0,
+    0.0
+   ],
+   "operator_revision_spread": [
+    1.0,
+    1.0
+   ],
+   "operator_service_latency_spread_ms": [
+    0.0,
+    140.0
+   ],
+   "requested_rps": [
+    10,
+    65
+   ]
+  },
+  "misattributed_one": {
+   "cache_ttl_ms": [
+    2676,
+    29572
+   ],
+   "gateway_visible_enforcer_count": [
+    3,
+    4
+   ],
+   "initial_gateway_allowed_fraction": [
+    0.0,
+    0.875
+   ],
+   "operator_handled_event_spread": [
+    0.0,
+    2.0
+   ],
+   "operator_max_cache_age_ms": [
+    2754.0,
+    3109.0
+   ],
+   "operator_max_service_latency_ms": [
+    0.0,
+    140.0
+   ],
+   "operator_missing_count": [
+    0.0,
+    2.0
+   ],
+   "operator_observed_count": [
+    2.0,
+    4.0
+   ],
+   "operator_pending_callback_count": [
+    0.0,
+    1.0
+   ],
+   "operator_refresh_failure_count": [
+    0.0,
+    0.0
+   ],
+   "operator_revision_spread": [
+    0.0,
+    1.0
+   ],
+   "operator_service_latency_spread_ms": [
+    0.0,
+    140.0
+   ],
+   "requested_rps": [
+    10,
+    65
+   ]
+  },
+  "schema_v3": {
+   "cache_ttl_ms": [
+    2676,
+    29572
+   ],
+   "gateway_visible_enforcer_count": [
+    3,
+    4
+   ],
+   "initial_gateway_allowed_fraction": [
+    0.0,
+    0.875
+   ],
+   "operator_handled_event_spread": [
+    0.0,
+    0.0
+   ],
+   "operator_max_cache_age_ms": [
+    0.0,
+    0.0
+   ],
+   "operator_max_service_latency_ms": [
+    0.0,
+    0.0
+   ],
+   "operator_missing_count": [
+    4.0,
+    4.0
+   ],
+   "operator_observed_count": [
+    0.0,
+    0.0
+   ],
+   "operator_pending_callback_count": [
+    0.0,
+    0.0
+   ],
+   "operator_refresh_failure_count": [
+    0.0,
+    0.0
+   ],
+   "operator_revision_spread": [
+    0.0,
+    0.0
+   ],
+   "operator_service_latency_spread_ms": [
+    0.0,
+    0.0
+   ],
+   "requested_rps": [
+    10,
+    65
+   ]
+  },
+  "stale_all": {
+   "cache_ttl_ms": [
+    2676,
+    29572
+   ],
+   "gateway_visible_enforcer_count": [
+    3,
+    4
+   ],
+   "initial_gateway_allowed_fraction": [
+    0.0,
+    0.875
+   ],
+   "operator_handled_event_spread": [
+    0.0,
+    1.0
+   ],
+   "operator_max_cache_age_ms": [
+    14.0,
+    390.0
+   ],
+   "operator_max_service_latency_ms": [
+    15.0,
+    140.0
+   ],
+   "operator_missing_count": [
+    0.0,
+    1.0
+   ],
+   "operator_observed_count": [
+    3.0,
+    4.0
+   ],
+   "operator_pending_callback_count": [
+    0.0,
+    0.0
+   ],
+   "operator_refresh_failure_count": [
+    0.0,
+    0.0
+   ],
+   "operator_revision_spread": [
+    0.0,
+    0.0
+   ],
+   "operator_service_latency_spread_ms": [
+    0.0,
+    140.0
+   ],
+   "requested_rps": [
+    10,
+    65
+   ]
+  },
+  "timeout_one": {
+   "cache_ttl_ms": [
+    2676,
+    29572
+   ],
+   "gateway_visible_enforcer_count": [
+    3,
+    4
+   ],
+   "initial_gateway_allowed_fraction": [
+    0.0,
+    0.875
+   ],
+   "operator_handled_event_spread": [
+    0.0,
+    2.0
+   ],
+   "operator_max_cache_age_ms": [
+    1226.0,
+    3072.0
+   ],
+   "operator_max_service_latency_ms": [
+    0.0,
+    140.0
+   ],
+   "operator_missing_count": [
+    1.0,
+    2.0
+   ],
+   "operator_observed_count": [
+    2.0,
+    3.0
+   ],
+   "operator_pending_callback_count": [
+    0.0,
+    1.0
+   ],
+   "operator_refresh_failure_count": [
+    0.0,
+    0.0
+   ],
+   "operator_revision_spread": [
+    0.0,
+    1.0
+   ],
+   "operator_service_latency_spread_ms": [
+    0.0,
+    140.0
+   ],
+   "requested_rps": [
+    10,
+    65
+   ]
+  }
+ },
+ "note": "post hoc diagnostic; not registered",
+ "training_bounds": {
+  "cache_ttl_ms": [
+   2543.0,
+   29869.0
+  ],
+  "gateway_visible_enforcer_count": [
+   3.0,
+   4.0
+  ],
+  "initial_gateway_allowed_fraction": [
+   0.0,
+   0.875
+  ],
+  "operator_handled_event_spread": [
+   0.0,
+   2.0
+  ],
+  "operator_max_cache_age_ms": [
+   1210.0,
+   1562.0
+  ],
+  "operator_max_service_latency_ms": [
+   10.0,
+   140.0
+  ],
+  "operator_missing_count": [
+   0.0,
+   1.0
+  ],
+  "operator_observed_count": [
+   3.0,
+   4.0
+  ],
+  "operator_pending_callback_count": [
+   0.0,
+   1.0
+  ],
+  "operator_refresh_failure_count": [
+   0.0,
+   0.0
+  ],
+  "operator_revision_spread": [
+   0.0,
+   1.0
+  ],
+  "operator_service_latency_spread_ms": [
+   0.0,
+   140.0
+  ],
+  "requested_rps": [
+   10.0,
+   65.0
+  ]
+ }
+}
