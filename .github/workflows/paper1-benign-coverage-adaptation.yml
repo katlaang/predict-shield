@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - research/paper1-benign-coverage-v4-20261129
+    paths:
+      - 'experiment-b/paper1-benign-adaptation/campaign.py'
+      - 'experiment-b/paper1-benign-adaptation/protocol.md'
+      - '.github/workflows/paper1-benign-coverage-adaptation.yml'
 permissions:
   contents: read
 jobs:
