@@ -1,0 +1,64 @@
+name: Paper 1 unseen benign drift held-out physical challenge
+on:
+  push:
+    branches: [research/paper1-unseen-drift-holdout-20261129]
+    paths:
+      - 'experiment-b/paper1-unseen-holdout/**'
+      - '.github/workflows/paper1-unseen-holdout.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  physical:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Obtain unchanged candidate from prior physical experiment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/paper1-prior
+          gh run download 46237960216 -R katlaang/predict-shield -n paper1-adaptation-results -D /tmp/paper1-prior
+          test -s /tmp/paper1-prior/candidate.json
+          python - <<'PY'
+          import hashlib
+          x=open('/tmp/paper1-prior/candidate.json','rb').read().strip()
+          expected='bf918402d9297ad30ab3524d5277dd6787216ea3f2c15b9735d458f7c436e031'
+          digest=hashlib.sha256(x).hexdigest()
+          print('PINNED-CANDIDATE-SHA256', digest)
+          assert digest==expected, 'Candidate differs from earlier study'
+          PY
+      - name: Install isolated lab packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y php-cli php-mysql strace iputils-ping netcat-openbsd curl
+          python -m pip install 'numpy==2.3.4' 'scikit-learn==1.7.2'
+      - name: Disposable loopback MariaDB
+        run: |
+          docker run -d --name paper1-unseen-db -p 127.0.0.1:3306:3306 \
+            -e MARIADB_ROOT_PASSWORD=ps-lab-root -e MARIADB_DATABASE=dvwa \
+            -e MARIADB_USER=dvwa -e MARIADB_PASSWORD='p@ssw0rd' mariadb:11
+          for i in $(seq 1 60); do
+            if docker exec paper1-unseen-db mariadb-admin ping -h 127.0.0.1 -uroot -pps-lab-root --silent; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs paper1-unseen-db
+          exit 1
+      - name: Physical new held-out requests, original frozen detector
+        working-directory: experiment-b/paper1-unseen-holdout
+        run: python holdout.py --candidate /tmp/paper1-prior/candidate.json
+      - name: Preserve complete per-request scoring records
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: paper1-unseen-drift-physical-results-${{ github.run_id }}
+          path: experiment-b/paper1-unseen-holdout/output/
+          if-no-files-found: warn
+          retention-days: 90
