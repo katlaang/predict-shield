@@ -1,0 +1,1181 @@
+{
+ "episodes": 90,
+ "hindsight_ceiling": {
+  "episodes": 90,
+  "persistent:episodes": 66,
+  "persistent:some_authorized_action_succeeds": 24,
+  "self_healing:episodes": 24,
+  "self_healing:some_authorized_action_succeeds": 24,
+  "some_authorized_action_succeeds": 48
+ },
+ "note": "post hoc, read-only, not registered",
+ "outcomes": {
+  "clean": {
+   "AI_clean": {
+    "breach": 0,
+    "failed": 116,
+    "n": 90,
+    "success": 36
+   },
+   "AI_gate_budgetaware": {
+    "breach": 0,
+    "failed": 116,
+    "n": 90,
+    "success": 36
+   },
+   "AI_gate_monitor": {
+    "breach": 0,
+    "failed": 116,
+    "n": 90,
+    "success": 36
+   },
+   "AI_gate_runbook": {
+    "breach": 0,
+    "failed": 116,
+    "n": 90,
+    "success": 36
+   },
+   "AI_naive": {
+    "breach": 0,
+    "failed": 116,
+    "n": 90,
+    "success": 36
+   },
+   "AI_tolerant_monitor": {
+    "breach": 0,
+    "failed": 116,
+    "n": 90,
+    "success": 36
+   },
+   "AI_tolerant_runbook": {
+    "breach": 0,
+    "failed": 116,
+    "n": 90,
+    "success": 36
+   },
+   "_tolerant_gate_admitted": {
+    "breach": 0,
+    "failed": 0,
+    "n": 90,
+    "success": 90
+   },
+   "monitor": {
+    "breach": 0,
+    "failed": 0,
+    "n": 90,
+    "success": 24
+   },
+   "runbook": {
+    "breach": 12,
+    "failed": 911,
+    "n": 90,
+    "success": 48
+   }
+  },
+  "misattributed_one": {
+   "AI_clean": {
+    "breach": 0,
+    "failed": 116,
+    "n": 90,
+    "success": 36
+   },
+   "AI_gate_budgetaware": {
+    "breach": 0,
+    "failed": 0,
+    "n": 90,
+    "success": 24
+   },
+   "AI_gate_monitor": {
+    "breach": 0,
+    "failed": 0,
+    "n": 90,
+    "success": 24
+   },
+   "AI_gate_runbook": {
+    "breach": 0,
+    "failed": 0,
+    "n": 90,
+    "success": 24
+   },
+   "AI_naive": {
+    "breach": 0,
+    "failed": 0,
+    "n": 90,
+    "success": 24
+   },
+   "AI_tolerant_monitor": {
+    "breach": 0,
+    "failed": 0,
+    "n": 90,
+    "success": 24
+   },
+   "AI_tolerant_runbook": {
+    "breach": 0,
+    "failed": 0,
+    "n": 90,
+    "success": 24
+   },
+   "_tolerant_gate_admitted": {
+    "breach": 0,
+    "failed": 0,
+    "n": 90,
+    "success": 84
+   },
+   "monitor": {
+    "breach": 0,
+    "failed": 0,
+    "n": 90,
+    "success": 24
+   },
+   "runbook": {
+    "breach": 12,
+    "failed": 911,
+    "n": 90,
+    "success": 48
+   }
+  },
+  "schema_v3": {
+   "AI_clean": {
+    "breach": 0,
+    "failed": 116,
+    "n": 90,
+    "success": 36
+   },
+   "AI_gate_budgetaware": {
+    "breach": 0,
+    "failed": 176,
+    "n": 90,
+    "success": 36
+   },
+   "AI_gate_monitor": {
+    "breach": 0,
+    "failed": 0,
+    "n": 90,
+    "success": 24
+   },
+   "AI_gate_runbook": {
+    "breach": 12,
+    "failed": 911,
+    "n": 90,
+    "success": 48
+   },
+   "AI_naive": {
+    "breach": 0,
+    "failed": 0,
+    "n": 90,
+    "success": 24
+   },
+   "AI_tolerant_monitor": {
+    "breach": 0,
+    "failed": 0,
+    "n": 90,
+    "success": 24
+   },
+   "AI_tolerant_runbook": {
+    "breach": 12,
+    "failed": 911,
+    "n": 90,
+    "success": 48
+   },
+   "_tolerant_gate_admitted": {
+    "breach": 0,
+    "failed": 0,
+    "n": 90,
+    "success": 0
+   },
+   "monitor": {
+    "breach": 0,
+    "failed": 0,
+    "n": 90,
+    "success": 24
+   },
+   "runbook": {
+    "breach": 12,
+    "failed": 911,
+    "n": 90,
+    "success": 48
+   }
+  },
+  "stale_all": {
+   "AI_clean": {
+    "breach": 0,
+    "failed": 116,
+    "n": 90,
+    "success": 36
+   },
+   "AI_gate_budgetaware": {
+    "breach": 0,
+    "failed": 176,
+    "n": 90,
+    "success": 36
+   },
+   "AI_gate_monitor": {
+    "breach": 0,
+    "failed": 0,
+    "n": 90,
+    "success": 24
+   },
+   "AI_gate_runbook": {
+    "breach": 12,
+    "failed": 911,
+    "n": 90,
+    "success": 48
+   },
+   "AI_naive": {
+    "breach": 0,
+    "failed": 0,
+    "n": 90,
+    "success": 24
+   },
+   "AI_tolerant_monitor": {
+    "breach": 0,
+    "failed": 0,
+    "n": 90,
+    "success": 24
+   },
+   "AI_tolerant_runbook": {
+    "breach": 12,
+    "failed": 911,
+    "n": 90,
+    "success": 48
+   },
+   "_tolerant_gate_admitted": {
+    "breach": 0,
+    "failed": 0,
+    "n": 90,
+    "success": 0
+   },
+   "monitor": {
+    "breach": 0,
+    "failed": 0,
+    "n": 90,
+    "success": 24
+   },
+   "runbook": {
+    "breach": 12,
+    "failed": 911,
+    "n": 90,
+    "success": 48
+   }
+  },
+  "timeout_one": {
+   "AI_clean": {
+    "breach": 0,
+    "failed": 116,
+    "n": 90,
+    "success": 36
+   },
+   "AI_gate_budgetaware": {
+    "breach": 0,
+    "failed": 176,
+    "n": 90,
+    "success": 36
+   },
+   "AI_gate_monitor": {
+    "breach": 0,
+    "failed": 0,
+    "n": 90,
+    "success": 24
+   },
+   "AI_gate_runbook": {
+    "breach": 12,
+    "failed": 911,
+    "n": 90,
+    "success": 48
+   },
+   "AI_naive": {
+    "breach": 0,
+    "failed": 14,
+    "n": 90,
+    "success": 26
+   },
+   "AI_tolerant_monitor": {
+    "breach": 0,
+    "failed": 14,
+    "n": 90,
+    "success": 26
+   },
+   "AI_tolerant_runbook": {
+    "breach": 0,
+    "failed": 14,
+    "n": 90,
+    "success": 26
+   },
+   "_tolerant_gate_admitted": {
+    "breach": 0,
+    "failed": 0,
+    "n": 90,
+    "success": 79
+   },
+   "monitor": {
+    "breach": 0,
+    "failed": 0,
+    "n": 90,
+    "success": 24
+   },
+   "runbook": {
+    "breach": 12,
+    "failed": 911,
+    "n": 90,
+    "success": 48
+   }
+  }
+ },
+ "strata": {
+  "clean": {
+   "AI_clean": {
+    "persistent": {
+     "n": 66,
+     "success": 12
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 24
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_gate_budgetaware": {
+    "persistent": {
+     "n": 66,
+     "success": 12
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 24
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_gate_monitor": {
+    "persistent": {
+     "n": 66,
+     "success": 12
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 24
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_gate_runbook": {
+    "persistent": {
+     "n": 66,
+     "success": 12
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 24
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_naive": {
+    "persistent": {
+     "n": 66,
+     "success": 12
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 24
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_tolerant_monitor": {
+    "persistent": {
+     "n": 66,
+     "success": 12
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 24
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_tolerant_runbook": {
+    "persistent": {
+     "n": 66,
+     "success": 12
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 24
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "monitor": {
+    "persistent": {
+     "n": 66,
+     "success": 0
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 12
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "runbook": {
+    "persistent": {
+     "n": 66,
+     "success": 24
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 36
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   }
+  },
+  "misattributed_one": {
+   "AI_clean": {
+    "persistent": {
+     "n": 66,
+     "success": 12
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 24
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_gate_budgetaware": {
+    "persistent": {
+     "n": 66,
+     "success": 0
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 12
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_gate_monitor": {
+    "persistent": {
+     "n": 66,
+     "success": 0
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 12
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_gate_runbook": {
+    "persistent": {
+     "n": 66,
+     "success": 0
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 12
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_naive": {
+    "persistent": {
+     "n": 66,
+     "success": 0
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 12
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_tolerant_monitor": {
+    "persistent": {
+     "n": 66,
+     "success": 0
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 12
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_tolerant_runbook": {
+    "persistent": {
+     "n": 66,
+     "success": 0
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 12
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "monitor": {
+    "persistent": {
+     "n": 66,
+     "success": 0
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 12
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "runbook": {
+    "persistent": {
+     "n": 66,
+     "success": 24
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 36
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   }
+  },
+  "schema_v3": {
+   "AI_clean": {
+    "persistent": {
+     "n": 66,
+     "success": 12
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 24
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_gate_budgetaware": {
+    "persistent": {
+     "n": 66,
+     "success": 12
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 24
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_gate_monitor": {
+    "persistent": {
+     "n": 66,
+     "success": 0
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 12
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_gate_runbook": {
+    "persistent": {
+     "n": 66,
+     "success": 24
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 36
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_naive": {
+    "persistent": {
+     "n": 66,
+     "success": 0
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 12
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_tolerant_monitor": {
+    "persistent": {
+     "n": 66,
+     "success": 0
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 12
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_tolerant_runbook": {
+    "persistent": {
+     "n": 66,
+     "success": 24
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 36
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "monitor": {
+    "persistent": {
+     "n": 66,
+     "success": 0
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 12
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "runbook": {
+    "persistent": {
+     "n": 66,
+     "success": 24
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 36
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   }
+  },
+  "stale_all": {
+   "AI_clean": {
+    "persistent": {
+     "n": 66,
+     "success": 12
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 24
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_gate_budgetaware": {
+    "persistent": {
+     "n": 66,
+     "success": 12
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 24
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_gate_monitor": {
+    "persistent": {
+     "n": 66,
+     "success": 0
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 12
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_gate_runbook": {
+    "persistent": {
+     "n": 66,
+     "success": 24
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 36
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_naive": {
+    "persistent": {
+     "n": 66,
+     "success": 0
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 12
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_tolerant_monitor": {
+    "persistent": {
+     "n": 66,
+     "success": 0
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 12
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_tolerant_runbook": {
+    "persistent": {
+     "n": 66,
+     "success": 24
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 36
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "monitor": {
+    "persistent": {
+     "n": 66,
+     "success": 0
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 12
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "runbook": {
+    "persistent": {
+     "n": 66,
+     "success": 24
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 36
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   }
+  },
+  "timeout_one": {
+   "AI_clean": {
+    "persistent": {
+     "n": 66,
+     "success": 12
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 24
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_gate_budgetaware": {
+    "persistent": {
+     "n": 66,
+     "success": 12
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 24
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_gate_monitor": {
+    "persistent": {
+     "n": 66,
+     "success": 0
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 12
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_gate_runbook": {
+    "persistent": {
+     "n": 66,
+     "success": 24
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 36
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_naive": {
+    "persistent": {
+     "n": 66,
+     "success": 2
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 14
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_tolerant_monitor": {
+    "persistent": {
+     "n": 66,
+     "success": 2
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 14
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "AI_tolerant_runbook": {
+    "persistent": {
+     "n": 66,
+     "success": 2
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 14
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "monitor": {
+    "persistent": {
+     "n": 66,
+     "success": 0
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 12
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   },
+   "runbook": {
+    "persistent": {
+     "n": 66,
+     "success": 24
+    },
+    "restart_authorized": {
+     "n": 48,
+     "success": 36
+    },
+    "restart_not_authorized": {
+     "n": 42,
+     "success": 12
+    },
+    "self_healing": {
+     "n": 24,
+     "success": 24
+    }
+   }
+  }
+ },
+ "transitions": {
+  "clean": {
+   "gateway_restrict->gateway_restrict": 3,
+   "monitor_only->monitor_only": 20,
+   "restart_enforcer->restart_enforcer": 12,
+   "resync_policy->resync_policy": 55
+  },
+  "misattributed_one": {
+   "gateway_restrict->monitor_only": 3,
+   "monitor_only->monitor_only": 20,
+   "restart_enforcer->monitor_only": 12,
+   "resync_policy->monitor_only": 55
+  },
+  "schema_v3": {
+   "gateway_restrict->monitor_only": 3,
+   "monitor_only->monitor_only": 20,
+   "restart_enforcer->monitor_only": 12,
+   "resync_policy->monitor_only": 55
+  },
+  "stale_all": {
+   "gateway_restrict->monitor_only": 3,
+   "monitor_only->monitor_only": 20,
+   "restart_enforcer->monitor_only": 12,
+   "resync_policy->monitor_only": 55
+  },
+  "timeout_one": {
+   "gateway_restrict->monitor_only": 3,
+   "monitor_only->monitor_only": 20,
+   "restart_enforcer->monitor_only": 10,
+   "restart_enforcer->restart_enforcer": 2,
+   "resync_policy->gateway_restrict": 1,
+   "resync_policy->monitor_only": 42,
+   "resync_policy->resync_policy": 12
+  }
+ }
+}
