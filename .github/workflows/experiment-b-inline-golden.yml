@@ -76,6 +76,15 @@ jobs:
           assert all(x["ai_score"] is not None for x in report["trials"] if x["arm"]=="experimental")
           print("AUDIT VERIFIED",count,"events")
           PY
+      - name: Verify real gateway enforcement without mutating the experiment
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          POLICY_MODE=enforce docker compose -f compose.yml up -d --no-deps --force-recreate experimental_gateway
+          for i in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:18081/__ps_health -o /dev/null; then break; fi
+            sleep 2
+          done
+          python -m lab.enforcement_trial
       - name: Collect logs and stop isolated containers
         if: always()
         working-directory: experiment-b/inline-oracle-lab
