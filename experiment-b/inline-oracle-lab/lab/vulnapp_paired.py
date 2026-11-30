@@ -4,11 +4,30 @@ Each isolated app container uses its own Docker writable layer. Independent
 sentinel checks, not HTTP response bodies, establish command execution.
 """
 from __future__ import annotations
-import argparse,json,subprocess,urllib.parse
+import argparse,json,subprocess,urllib.parse,urllib.request,urllib.error,time
 from pathlib import Path
 from .golden_trial import wait_for_audit
-from .paired_campaign import send,FROZEN
+from .paired_campaign import FROZEN
 from .evidence import EvidenceStore,canonical,sha,canonical_request,event
+
+CONTROL="http://127.0.0.1:18080"
+EXPERIMENTAL="http://127.0.0.1:18081"
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,request,fp,code,msg,headers,newurl):
+        return None
+OPENER=urllib.request.build_opener(NoRedirect())
+def send(arm,case,trial):
+    base=CONTROL if arm=="control" else EXPERIMENTAL
+    headers={"X-Trial-ID":trial,"Host":"lab.example.invalid",
+             "User-Agent":"PS-heldout-VA-CMDI-1","Accept":"application/json"}
+    req=urllib.request.Request(base+case["path"],data=case["body"] or None,
+                              headers=headers,method=case["method"])
+    start=time.monotonic_ns()
+    try:
+        with OPENER.open(req,timeout=45) as response:
+            return response.status,response.read(),dict(response.headers),(time.monotonic_ns()-start)/1e6
+    except urllib.error.HTTPError as error:
+        return error.code,error.read(),dict(error.headers),(time.monotonic_ns()-start)/1e6
 
 BENIGN=(
  "/VulnerableApp",
