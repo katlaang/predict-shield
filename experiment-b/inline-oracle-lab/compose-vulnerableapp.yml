@@ -1,0 +1,21 @@
+# Applied to the existing Experiment B two-arm proxy definition.
+# Same app image resolved by CI once and reused by both independent instances.
+services:
+  app_control:
+    image: ${VULNAPP_IMAGE:?Use resolved immutable VulnerableApp OCI digest}
+    environment:
+      SPRING_PROFILES_ACTIVE: unsafe
+    ports:
+      - "127.0.0.1:19001:9090"
+  app_experimental:
+    image: ${VULNAPP_IMAGE:?Use resolved immutable VulnerableApp OCI digest}
+    environment:
+      SPRING_PROFILES_ACTIVE: unsafe
+    ports:
+      - "127.0.0.1:19002:9090"
+  crs_control:
+    environment:
+      BACKEND: http://app_control:9090
+  crs_experimental:
+    environment:
+      BACKEND: http://app_experimental:9090
