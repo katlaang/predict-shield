@@ -3,7 +3,7 @@ on:
   push:
     branches: [research/experiment-b-auth-heldout-20261130]
     paths:
-      - 'experiment-b/inline-oracle-lab/auth_protocol_v1.md'
+      - 'experiment-b/inline-oracle-lab/auth_protocol_v2.md'
       - 'experiment-b/inline-oracle-lab/lab/auth_campaign.py'
       - 'experiment-b/inline-oracle-lab/lab/analyze_auth.py'
       - '.github/workflows/experiment-b-auth-v1.yml'
@@ -23,9 +23,9 @@ jobs:
         working-directory: experiment-b/inline-oracle-lab
         run: |
           mkdir -p artifacts/auth
-          sha256sum auth_protocol_v1.md > artifacts/auth/protocol.sha256
+          sha256sum auth_protocol_v2.md > artifacts/auth/protocol.sha256
           git rev-parse HEAD > artifacts/auth/experiment-commit.txt
-          git log -1 --format='%H %cI' -- auth_protocol_v1.md > artifacts/auth/registration-commit.txt
+          git log -1 --format='%H %cI' -- auth_protocol_v2.md > artifacts/auth/registration-commit.txt
           python -m unittest discover -s tests -v
       - name: Freeze OCI image digests
         working-directory: experiment-b/inline-oracle-lab
@@ -71,7 +71,7 @@ jobs:
             done
             test "$ok" = 1
             python -m lab.auth_campaign --session "$s" --out "artifacts/auth/s$s" \
-              --images artifacts/auth/images.json --protocol auth_protocol_v1.md
+              --images artifacts/auth/images.json --protocol auth_protocol_v2.md
             cp artifacts/crs-control.json "artifacts/auth/s$s/crs-control.json"
             cp artifacts/crs-experimental.json "artifacts/auth/s$s/crs-experimental.json"
             docker compose -f compose.yml logs --no-color > "artifacts/auth/s$s/docker.log"
@@ -83,7 +83,7 @@ jobs:
       - name: Verify paired ledgers and report all legitimate user alerts
         working-directory: experiment-b/inline-oracle-lab
         run: |
-          python -m lab.analyze_auth --root artifacts/auth --protocol auth_protocol_v1.md
+          python -m lab.analyze_auth --root artifacts/auth --protocol auth_protocol_v2.md
           python - <<'PY'
           import json,pathlib
           x=json.loads(pathlib.Path("artifacts/auth/auth-results.json").read_text())
