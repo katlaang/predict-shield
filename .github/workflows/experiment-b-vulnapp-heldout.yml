@@ -1,0 +1,107 @@
+name: Experiment B registered VulnerableApp held-out command injection
+on:
+  push:
+    branches: [research/experiment-b-vulnapp-heldout-20261130]
+    paths:
+      - 'experiment-b/inline-oracle-lab/vulnapp_paired_protocol_v1.md'
+      - 'experiment-b/inline-oracle-lab/compose-vulnerableapp.yml'
+      - 'experiment-b/inline-oracle-lab/lab/vulnapp_paired.py'
+      - 'experiment-b/inline-oracle-lab/lab/analyze_vulnapp.py'
+      - '.github/workflows/experiment-b-vulnapp-heldout.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  heldout-cmdi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Preserve registration and run unit tests
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          mkdir -p artifacts/vulnapp-heldout
+          sha256sum vulnapp_paired_protocol_v1.md > artifacts/vulnapp-heldout/protocol.sha256
+          git rev-parse HEAD > artifacts/vulnapp-heldout/experiment-commit.txt
+          git log -1 --format='%H %cI' -- vulnapp_paired_protocol_v1.md > artifacts/vulnapp-heldout/registration-commit.txt
+          python -m unittest discover -s tests -v
+      - name: Resolve and pin identical app and CRS digests
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          set -euo pipefail
+          docker pull sasanlabs/owasp-vulnerableapp:latest
+          docker pull owasp/modsecurity-crs:nginx
+          V="$(docker image inspect sasanlabs/owasp-vulnerableapp:latest --format '{{index .RepoDigests 0}}')"
+          C="$(docker image inspect owasp/modsecurity-crs:nginx --format '{{index .RepoDigests 0}}')"
+          case "$V" in sasanlabs/owasp-vulnerableapp@sha256:*) ;; *) exit 1;; esac
+          case "$C" in owasp/modsecurity-crs@sha256:*) ;; *) exit 1;; esac
+          echo "VULNAPP_IMAGE=$V" >> "$GITHUB_ENV"
+          echo "CRS_IMAGE=$C" >> "$GITHUB_ENV"
+          V="$V" C="$C" python - <<'PY'
+          import json,os,pathlib
+          pathlib.Path("artifacts/vulnapp-heldout/images.json").write_text(json.dumps({
+           "app_digest":os.environ["V"],"crs_digest":os.environ["C"]},sort_keys=True,indent=2)+"\n")
+          PY
+      - name: Execute three complete fresh-application sessions
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          set -euo pipefail
+          touch artifacts/crs-control.json artifacts/crs-experimental.json
+          chmod 666 artifacts/crs-control.json artifacts/crs-experimental.json
+          for s in 0 1 2; do
+            mkdir -p "artifacts/vulnapp-heldout/s$s"
+            if [ "$s" = 0 ]; then
+              docker compose -f compose-vulnerableapp.yml up -d --build --force-recreate
+            else
+              docker compose -f compose-vulnerableapp.yml up -d --force-recreate
+            fi
+            ready=0
+            for i in $(seq 1 115); do
+              if curl -fsS http://127.0.0.1:19001/VulnerableApp -o /dev/null &&
+                 curl -fsS http://127.0.0.1:19002/VulnerableApp -o /dev/null &&
+                 curl -fsS http://127.0.0.1:18081/__ps_health -o /dev/null &&
+                 curl -fsS http://127.0.0.1:18080/VulnerableApp -o /dev/null; then ready=1; break; fi
+              sleep 3
+            done
+            test "$ready" = 1
+            python -m lab.vulnapp_paired --session "$s" \
+              --out "artifacts/vulnapp-heldout/s$s" \
+              --images artifacts/vulnapp-heldout/images.json \
+              --protocol vulnapp_paired_protocol_v1.md
+            cp artifacts/crs-control.json "artifacts/vulnapp-heldout/s$s/crs-control.json"
+            cp artifacts/crs-experimental.json "artifacts/vulnapp-heldout/s$s/crs-experimental.json"
+            docker compose -f compose-vulnerableapp.yml logs --no-color > "artifacts/vulnapp-heldout/s$s/docker.log"
+            docker compose -f compose-vulnerableapp.yml down -v --remove-orphans
+            : > artifacts/crs-control.json
+            : > artifacts/crs-experimental.json
+            chmod 666 artifacts/crs-control.json artifacts/crs-experimental.json
+          done
+      - name: Verify all three independent sentinel and audit records
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          python -m lab.analyze_vulnapp --root artifacts/vulnapp-heldout \
+            --protocol vulnapp_paired_protocol_v1.md
+          python - <<'PY'
+          import json,pathlib
+          x=json.loads(pathlib.Path("artifacts/vulnapp-heldout/vulnapp-results.json").read_text())
+          assert x["paired_cases"]==15 and x["physical_http_requests"]==30
+          assert x["benign_cases"]==12 and x["attack_attempts"]==3
+          PY
+      - name: Always preserve logs and stop isolated targets
+        if: always()
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          mkdir -p artifacts/vulnapp-heldout
+          docker compose -f compose-vulnerableapp.yml ps -a > artifacts/vulnapp-heldout/final-containers.txt 2>&1 || true
+          docker compose -f compose-vulnerableapp.yml logs --no-color > artifacts/vulnapp-heldout/final-compose.log 2>&1 || true
+          docker compose -f compose-vulnerableapp.yml down -v --remove-orphans || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experiment-b-vulnapp-zero-shot-${{ github.run_id }}
+          path: experiment-b/inline-oracle-lab/artifacts/vulnapp-heldout/
+          if-no-files-found: warn
+          retention-days: 90
