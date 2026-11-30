@@ -93,7 +93,7 @@ def run(session,images,out,protocol):
                 else:
                     crs_block=status==403 and bool(audit["crs_matched_rules"])
                     if not crs_block and status!=case["expected_http"]:
-                        raise AssertionError("Control auth disagrees with independent benign ground truth")
+                        raise AssertionError(f"Control auth mismatch case={case['name']} actual={status} expected={case['expected_http']} crs_rules={audit['crs_matched_rules']}")
                     ai=lib=novelty=None
                 e=event(trial,arm,h,status,images["juice_digest"],
                     FROZEN if arm=="experimental" else "not_applied",
