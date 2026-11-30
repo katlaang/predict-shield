@@ -86,8 +86,8 @@ jobs:
             -e UPSTREAM_PORT=18082 -e POLICY_MODE=observe \
             ps-crapi-lab-scorer
           for i in $(seq 1 80); do
-            if curl -fsS http://127.0.0.1:18080/identity/api/auth/jwks.json -o /dev/null &&
-               curl -fsS http://127.0.0.1:18082/identity/api/auth/jwks.json -o /dev/null &&
+            if curl -fsS -H "Host: lab.example.invalid" http://127.0.0.1:18080/identity/api/auth/jwks.json -o /dev/null &&
+               curl -fsS -H "Host: lab.example.invalid" http://127.0.0.1:18082/identity/api/auth/jwks.json -o /dev/null &&
                curl -fsS http://127.0.0.1:8081/__ps_health -o /dev/null; then exit 0; fi
             sleep 3
           done
