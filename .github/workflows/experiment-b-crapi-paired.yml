@@ -1,0 +1,137 @@
+name: Experiment B registered crAPI owner/nonowner zero-shot comparison
+on:
+  push:
+    branches: [research/experiment-b-crapi-heldout-20261130]
+    paths:
+      - 'experiment-b/inline-oracle-lab/crapi_paired_protocol_v1.md'
+      - 'experiment-b/inline-oracle-lab/lab/crapi_paired.py'
+      - '.github/workflows/experiment-b-crapi-paired.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  crapi-bola-readonly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Register research protocol and verify frozen local unit tests
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          mkdir -p artifacts/crapi-study
+          sha256sum crapi_paired_protocol_v1.md > artifacts/crapi-study/protocol.sha256
+          git log -1 --format='%H %cI' -- crapi_paired_protocol_v1.md > artifacts/crapi-study/registration-commit.txt
+          git rev-parse HEAD > artifacts/crapi-study/research-commit.txt
+          python -m unittest discover -s tests -v
+      - name: Clone exact crAPI source and bring up authorized test stack
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch develop https://github.com/OWASP/crAPI.git /tmp/ps-crapi
+          git -C /tmp/ps-crapi rev-parse HEAD > experiment-b/inline-oracle-lab/artifacts/crapi-study/crapi-source-commit.txt
+          cd /tmp/ps-crapi/deploy/docker
+          docker compose -f docker-compose.yml -f docker-compose.minimal.yml up -d
+          for i in $(seq 1 140); do
+            if curl -fsS http://127.0.0.1:8888/identity/api/auth/jwks.json -o /dev/null; then break; fi
+            sleep 4
+          done
+          curl -fsS http://127.0.0.1:8888/identity/api/auth/jwks.json -o /dev/null
+      - name: Freeze CRS image digest, prepare JSON audits, and build scorer
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          set -euo pipefail
+          docker pull owasp/modsecurity-crs:nginx
+          C="$(docker image inspect owasp/modsecurity-crs:nginx --format '{{index .RepoDigests 0}}')"
+          case "$C" in owasp/modsecurity-crs@sha256:*) ;; *) exit 1;; esac
+          echo "CRS_IMAGE=$C" >> "$GITHUB_ENV"
+          C="$C" python - <<'PY'
+          import pathlib,os,json
+          root=pathlib.Path("artifacts")
+          (root/"crs-control.json").touch()
+          (root/"crs-experimental.json").touch()
+          # A different service user writes the native audit file.
+          pathlib.Path("artifacts/crapi-study/images.json").write_text(json.dumps({
+            "app_revision":pathlib.Path("artifacts/crapi-study/crapi-source-commit.txt").read_text().strip(),
+            "crs_digest":os.environ["C"]},sort_keys=True,indent=2)+"\n")
+          PY
+          chmod 666 artifacts/crs-control.json artifacts/crs-experimental.json
+          docker build --quiet -f Dockerfile.gateway -t ps-crapi-lab-scorer ../..
+      - name: Launch native CRS On and DetectionOnly plus original frozen scorer
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          set -euo pipefail
+          docker run -d --name ps-crapi-crs-control --network host \
+            -v "$PWD/artifacts/crs-control.json:/var/log/modsec_audit.log" \
+            -e PORT=18080 -e BACKEND=http://127.0.0.1:8888 \
+            -e MODSEC_RULE_ENGINE=On -e MODSEC_AUDIT_ENGINE=On \
+            -e MODSEC_AUDIT_LOG=/var/log/modsec_audit.log \
+            -e MODSEC_AUDIT_LOG_FORMAT=JSON -e MODSEC_AUDIT_LOG_TYPE=Serial \
+            -e MODSEC_AUDIT_LOG_PARTS=ABIJDEFHZ \
+            -e BLOCKING_PARANOIA=1 -e DETECTION_PARANOIA=1 -e ANOMALY_INBOUND=5 \
+            "$CRS_IMAGE"
+          docker run -d --name ps-crapi-crs-shadow --network host \
+            -v "$PWD/artifacts/crs-experimental.json:/var/log/modsec_audit.log" \
+            -e PORT=18082 -e BACKEND=http://127.0.0.1:8888 \
+            -e MODSEC_RULE_ENGINE=DetectionOnly -e MODSEC_AUDIT_ENGINE=On \
+            -e MODSEC_AUDIT_LOG=/var/log/modsec_audit.log \
+            -e MODSEC_AUDIT_LOG_FORMAT=JSON -e MODSEC_AUDIT_LOG_TYPE=Serial \
+            -e MODSEC_AUDIT_LOG_PARTS=ABIJDEFHZ \
+            -e BLOCKING_PARANOIA=1 -e DETECTION_PARANOIA=1 -e ANOMALY_INBOUND=5 \
+            "$CRS_IMAGE"
+          docker run -d --name ps-crapi-frozen-ai --network host \
+            -v "$GITHUB_WORKSPACE:/workspace:ro" \
+            -e PS_REPO_ROOT=/workspace -e UPSTREAM_HOST=127.0.0.1 \
+            -e UPSTREAM_PORT=18082 -e POLICY_MODE=observe \
+            ps-crapi-lab-scorer
+          for i in $(seq 1 80); do
+            if curl -fsS http://127.0.0.1:18080/identity/api/auth/jwks.json -o /dev/null &&
+               curl -fsS http://127.0.0.1:18082/identity/api/auth/jwks.json -o /dev/null &&
+               curl -fsS http://127.0.0.1:8081/__ps_health -o /dev/null; then exit 0; fi
+            sleep 3
+          done
+          exit 1
+      - name: Execute registered paired owner and nonowner read-only BOLA trials
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          python -m lab.crapi_paired \
+            --protocol crapi_paired_protocol_v1.md \
+            --images artifacts/crapi-study/images.json \
+            --out artifacts/crapi-study
+          python - <<'PY'
+          import json,pathlib
+          from lab.evidence import EvidenceStore
+          p=pathlib.Path("artifacts/crapi-study")
+          j=json.loads((p/"pairs.json").read_text())
+          assert len(j["pairs"])==4 and sum(x["category"]=="unauthorized_cross_owner_access" for x in j["pairs"])==2
+          led=EvidenceStore(p/"evidence.sqlite3")
+          assert led.verify()["records"]==8
+          led.close()
+          print("CRAPI_LOCKED_COMPLETE",sum(x["oracle_success"] for x in j["pairs"]))
+          PY
+      - name: Preserve logs and inspectable evidence before cleanup
+        if: always()
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          mkdir -p artifacts/crapi-study
+          for container in ps-crapi-crs-control ps-crapi-crs-shadow ps-crapi-frozen-ai; do
+            docker logs "$container" > "artifacts/crapi-study/$container.log" 2>&1 || true
+            docker inspect "$container" > "artifacts/crapi-study/$container-inspect.json" 2>&1 || true
+            docker rm -f "$container" || true
+          done
+          cp artifacts/crs-control.json artifacts/crapi-study/crs-control-raw.json 2>/dev/null || true
+          cp artifacts/crs-experimental.json artifacts/crapi-study/crs-experimental-raw.json 2>/dev/null || true
+          if [ -d /tmp/ps-crapi/deploy/docker ]; then
+            cd /tmp/ps-crapi/deploy/docker
+            docker compose -f docker-compose.yml -f docker-compose.minimal.yml ps -a > "$GITHUB_WORKSPACE/experiment-b/inline-oracle-lab/artifacts/crapi-study/app-services.txt" 2>&1 || true
+            docker compose -f docker-compose.yml -f docker-compose.minimal.yml logs --no-color > "$GITHUB_WORKSPACE/experiment-b/inline-oracle-lab/artifacts/crapi-study/app.log" 2>&1 || true
+            docker compose -f docker-compose.yml -f docker-compose.minimal.yml down -v --remove-orphans || true
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experiment-b-crapi-owner-bola-${{ github.run_id }}
+          path: experiment-b/inline-oracle-lab/artifacts/crapi-study/
+          if-no-files-found: warn
+          retention-days: 90
