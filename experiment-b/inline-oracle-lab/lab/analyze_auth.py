@@ -60,6 +60,6 @@ def analyze(root,protocol):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("--root",type=Path,required=True)
-    p.add_argument("--protocol",type=Path,default=Path("auth_protocol_v1.md"))
+    p.add_argument("--protocol",type=Path,default=Path("auth_protocol_v2.md"))
     a=p.parse_args()
     analyze(a.root,a.protocol)
