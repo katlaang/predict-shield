@@ -29,7 +29,7 @@ def registered(session):
     return valid
 def exists(arm,marker):
     service="app_control" if arm=="control" else "app_experimental"
-    p=subprocess.run(["docker","compose","-f","compose.yml","-f","compose-vulnerableapp.yml",
+    p=subprocess.run(["docker","compose","-f","compose-vulnerableapp.yml",
            "ps","-q",service],capture_output=True,text=True,check=True)
     container=p.stdout.strip()
     if not container:raise RuntimeError("No target container for "+arm)
