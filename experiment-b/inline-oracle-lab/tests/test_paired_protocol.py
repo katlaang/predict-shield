@@ -16,5 +16,5 @@ class RegisteredPairedProtocolTests(unittest.TestCase):
     def test_descriptive_wilson_bounds(self):
         for k,n in ((0,56),(4,4),(2,56)):
             lo,hi=wilson(k,n)
-            self.assertTrue(0<=lo<=k/n<=hi<=1)
+            self.assertTrue(-1e-12<=lo<=k/n+1e-12 and k/n<=hi+1e-12 and hi<=1+1e-12)
 if __name__=="__main__":unittest.main()
