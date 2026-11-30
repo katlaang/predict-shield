@@ -43,6 +43,14 @@ def registered():
 def auth_response(status,payload,case):
     if status!=case["expected_http"]:
         raise AssertionError(f"Unreliable benign ground truth for {case['name']} (status {status})")
+    if case["category"]=="legitimate_failed_login":
+        # Juice Shop's HTTP 401 auth failure may be plain text, not JSON.
+        # Require absence of any issued JWT or authentication object.
+        try:failed=json.loads(payload)
+        except ValueError:failed={"message":payload.decode("utf-8","replace")}
+        if isinstance(failed,dict) and ((failed.get("authentication") or {}).get("token") or failed.get("token")):
+            raise AssertionError("Invalid login unexpectedly returned authentication token")
+        return None
     try:obj=json.loads(payload)
     except ValueError as exc:raise AssertionError("Expected JSON response absent") from exc
     if case["category"]=="legitimate_search":
