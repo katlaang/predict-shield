@@ -12,7 +12,7 @@ from .paired_campaign import send,CONTROL,EXPERIMENTAL,FROZEN
 from .evidence import EvidenceStore,canonical,sha,canonical_request,event
 
 ACCOUNTS=(
- ("demo@juice-sh.op","demo"),
+ ("admin@juice-sh.op","admin123"),
  ("jim@juice-sh.op","ncc-1701"),
  ("bender@juice-sh.op","OhG0dPlease1nsertLiquor!"),
  ("john@juice-sh.op","y&x5Z#f6W532Z4445#Ae2HkwZVyDb7&oCUaDzFU")
@@ -137,6 +137,6 @@ if __name__=="__main__":
     p.add_argument("--session",type=int,required=True)
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--images",type=Path,required=True)
-    p.add_argument("--protocol",type=Path,default=Path("auth_protocol_v1.md"))
+    p.add_argument("--protocol",type=Path,default=Path("auth_protocol_v2.md"))
     a=p.parse_args()
     run(a.session,json.loads(a.images.read_text()),a.out,sha(a.protocol.read_bytes()))
