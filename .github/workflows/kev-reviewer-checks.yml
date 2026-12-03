@@ -1,0 +1,100 @@
+name: KEV reviewer checks (post-hoc, immutable holdout)
+
+on:
+  push:
+    branches:
+      - research/kev-reviewer-baselines-20261128
+    paths:
+      - .github/workflows/kev-reviewer-checks.yml
+      - experiment-c/exploit-prediction/audit_reviewer_baselines.py
+      - experiment-c/exploit-prediction/audit_reviewer_cwe.py
+      - experiment-c/exploit-prediction/test_audit_reviewer.py
+      - experiment-c/exploit-prediction/audits/POSTHOC_REVIEWER_CHECKS_PLAN_20261128.md
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: kev-reviewer-checks-20261128
+  cancel-in-progress: false
+
+jobs:
+  rule-baselines-and-full-coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned analysis libraries
+        run: pip install 'pandas==2.3.3' 'pyarrow==21.0.0' 'numpy==2.3.4' 'scikit-learn==1.7.2'
+      - name: Basic rule and chronology tests
+        working-directory: experiment-c/exploit-prediction
+        run: python -m unittest test_audit_reviewer test_audit_temporal -v
+      - uses: actions/download-artifact@v4
+        with:
+          name: exploit-prediction-dataset
+          run-id: '46181290354'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/original-dataset
+      - uses: actions/download-artifact@v4
+        with:
+          name: kev-forecast-posthoc-timing-ics-sensitivity
+          run-id: '46198855190'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/timing-audit
+      - name: Download dated KEV catalog snapshot
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 4 --retry-delay 3 -o "$RUNNER_TEMP/kev.json" https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json
+          python -m json.tool "$RUNNER_TEMP/kev.json" > /dev/null
+          sha256sum "$RUNNER_TEMP/kev.json"
+      - name: Execute untuned ranking and excluded-CVE count
+        working-directory: experiment-c/exploit-prediction
+        run: |
+          python -u audit_reviewer_baselines.py \
+            --dataset "$RUNNER_TEMP/original-dataset" \
+            --kev "$RUNNER_TEMP/kev.json" \
+            --sensitivity "$RUNNER_TEMP/timing-audit/temporal-sensitivity-report.json" \
+            --epss-archive "$RUNNER_TEMP/previous-day-epss" \
+            --out "$RUNNER_TEMP/reviewer-report/heuristics-and-coverage.json"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: kev-posthoc-rule-baselines-and-coverage
+          path: ${{ runner.temp }}/reviewer-report/heuristics-and-coverage.json
+          retention-days: 90
+          if-no-files-found: error
+
+  cwe-feature-diagnostics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned analysis libraries
+        run: pip install 'pandas==2.3.3' 'pyarrow==21.0.0' 'numpy==2.3.4' 'scikit-learn==1.7.2'
+      - uses: actions/download-artifact@v4
+        with:
+          name: exploit-prediction-dataset
+          run-id: '46181290354'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/original-dataset
+      - name: Check CWE feature population and reproduce B/C on selection dates
+        working-directory: experiment-c/exploit-prediction
+        run: |
+          python -u audit_reviewer_cwe.py \
+            --dataset "$RUNNER_TEMP/original-dataset" \
+            --out "$RUNNER_TEMP/reviewer-report/cwe-configuration-audit.json"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: kev-posthoc-cwe-feature-diagnostics
+          path: ${{ runner.temp }}/reviewer-report/cwe-configuration-audit.json
+          retention-days: 90
+          if-no-files-found: error
