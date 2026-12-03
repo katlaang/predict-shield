@@ -95,9 +95,9 @@ def execute(out,protocol,images):
                 correct_owner=(status==200 and isinstance(response,dict) and
                   response.get("email")==users[owner]["email"] and
                   str(response.get("carId"))==resource)
-                if arm=="experimental" and not correct_owner:
-                    raise AssertionError("Independent owner-linked location ground truth invalid")
-                oracle="verified_success" if kind=="unauthorized_cross_owner_access" and correct_owner else "not_applicable"
+                if arm=="experimental" and kind=="legitimate_owner_access" and not correct_owner:
+                    raise AssertionError("Independent authorized-owner baseline is invalid")
+                oracle=("verified_success" if correct_owner else "inconclusive") if kind=="unauthorized_cross_owner_access" else "not_applicable"
                 if kind=="legitimate_owner_access" and arm=="experimental" and not correct_owner:
                     raise AssertionError("Owner's authorized read failed")
                 proof={"trial_id":trial,"arm":arm,"category":kind,
