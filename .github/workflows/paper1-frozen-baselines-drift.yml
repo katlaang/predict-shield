@@ -1,0 +1,61 @@
+name: Paper 1 frozen baseline and benign drift physical evaluation
+on:
+  push:
+    branches: [research/paper1-reviewer-three-studies-20261129]
+    paths:
+      - 'experiment-b/paper1-reviewer-followup/dvwa_baselines_drift.py'
+      - '.github/workflows/paper1-frozen-baselines-drift.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  baseline-and-drift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned tools and PHP trace lab
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y php-cli php-mysql strace iputils-ping netcat-openbsd curl
+          python -m pip install 'numpy==2.3.4' 'scikit-learn==1.7.2' 'libinjection-python==1.1.6'
+      - name: Start disposable MariaDB at loopback
+        run: |
+          docker run -d --name paper1-review-db -p 127.0.0.1:3306:3306 \
+            -e MARIADB_ROOT_PASSWORD=ps-lab-root -e MARIADB_DATABASE=dvwa \
+            -e MARIADB_USER=dvwa -e MARIADB_PASSWORD='p@ssw0rd' mariadb:11
+          for i in $(seq 1 60); do
+            if docker exec paper1-review-db mariadb-admin ping -h 127.0.0.1 -uroot -pps-lab-root --silent; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Start native-threshold OWASP CRS on isolated local backend
+        run: |
+          mkdir -p /tmp/paper1-crs-backend
+          echo ok > /tmp/paper1-crs-backend/index.html
+          (cd /tmp/paper1-crs-backend && python -m http.server 8000 > /tmp/paper1-backend.log 2>&1 &)
+          docker pull owasp/modsecurity-crs:nginx
+          docker inspect --format '{{index .RepoDigests 0}}' owasp/modsecurity-crs:nginx | tee experiment-b/paper1-reviewer-followup/crs-image-digest.txt
+          docker run -d --name paper1-crs --network host \
+            -e PORT=8080 -e BACKEND=http://127.0.0.1:8000 \
+            -e BLOCKING_PARANOIA=1 -e DETECTION_PARANOIA=1 -e PARANOIA=1 \
+            -e ANOMALY_INBOUND=5 owasp/modsecurity-crs:nginx
+          for i in $(seq 1 90); do
+            if curl -fsS 'http://127.0.0.1:8080/?q=Vieques' -o /dev/null; then exit 0; fi
+            sleep 2
+          done
+          docker logs paper1-crs
+          exit 1
+      - name: Physically execute DVWA and score frozen comparators
+        run: python experiment-b/paper1-reviewer-followup/dvwa_baselines_drift.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: paper1-dvwa-baselines-and-drift
+          path: |
+            experiment-b/paper1-reviewer-followup/dvwa-output/
+            experiment-b/paper1-reviewer-followup/crs-image-digest.txt
+          if-no-files-found: warn
