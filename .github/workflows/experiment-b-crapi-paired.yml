@@ -106,6 +106,7 @@ jobs:
             --protocol crapi_paired_protocol_v1.md \
             --images artifacts/crapi-study/images.json \
             --out artifacts/crapi-study
+          python -m lab.analyze_crapi --out artifacts/crapi-study --protocol crapi_paired_protocol_v1.md
           python - <<'PY'
           import json,pathlib
           from lab.evidence import EvidenceStore
