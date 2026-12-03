@@ -80,7 +80,7 @@ jobs:
             "$CRS_IMAGE"
           docker run -d --name ps-crapi-crs-shadow --network "$CRAPI_NET" -p 127.0.0.1:18082:8080 -p 127.0.0.1:18444:8443 \
             -v "$PWD/artifacts/crs-experimental.json:/var/log/modsec_audit.log" \
-            -e PORT=8080 -e BACKEND=http://host.docker.internal:8888 \
+            -e PORT=8080 -e BACKEND=http://crapi-web:80 \
             -e MODSEC_RULE_ENGINE=DetectionOnly -e MODSEC_AUDIT_ENGINE=On \
             -e MODSEC_AUDIT_LOG=/var/log/modsec_audit.log \
             -e MODSEC_AUDIT_LOG_FORMAT=JSON -e MODSEC_AUDIT_LOG_TYPE=Serial \
