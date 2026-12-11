@@ -1,0 +1,55 @@
+name: KEV post-hoc multi-seed reproducibility
+
+on:
+  push:
+    branches:
+      - research/kev-multiseed-stability-20261128
+    paths:
+      - .github/workflows/kev-multiseed-stability.yml
+      - experiment-c/exploit-prediction/audit_multiseed.py
+      - experiment-c/exploit-prediction/test_audit_multiseed.py
+      - experiment-c/exploit-prediction/audits/POSTHOC_MULTISEED_STABILITY_PLAN_20261128.md
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: kev-multiseed-stability-20261128
+  cancel-in-progress: false
+
+jobs:
+  ten-seed-sensitivity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned model dependencies
+        run: pip install 'pandas==2.3.3' 'pyarrow==21.0.0' 'numpy==2.3.4' 'scikit-learn==1.7.2'
+      - name: Validate overlap and registered seed tests
+        working-directory: experiment-c/exploit-prediction
+        run: python -m unittest test_audit_multiseed -v
+      - uses: actions/download-artifact@v4
+        with:
+          name: exploit-prediction-dataset
+          run-id: '46181290354'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/original-dataset
+      - name: Deterministic replay and ten alternative-seed fits
+        working-directory: experiment-c/exploit-prediction
+        run: |
+          set -euo pipefail
+          python -u audit_multiseed.py \
+            --dataset "$RUNNER_TEMP/original-dataset" \
+            --out "$RUNNER_TEMP/multiseed-report/multiseed-stability.json"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: kev-posthoc-ten-seed-stability
+          path: ${{ runner.temp }}/multiseed-report/multiseed-stability.json
+          retention-days: 90
+          if-no-files-found: error
