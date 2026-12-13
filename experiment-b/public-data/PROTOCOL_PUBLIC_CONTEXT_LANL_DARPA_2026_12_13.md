@@ -1,6 +1,6 @@
 # PREDICT-SHIELD public-data contextual detection: study protocol candidate
 
-**Status (13 December 2026): source-provenance feasibility and prospective-analysis design only.** No full authentication corpus has been acquired, no model has been trained, and no scored result or AI superiority claim is established. This study is NOT CTX-1, which evaluates authorized application-owner context and independently verified BOLA attacks.
+**Status (13 December 2026): data provenance verified and data partition fixed; no model trained, nothing scored.** No full authentication corpus has been acquired, no model has been trained, and no scored result or AI superiority claim is established. This study is NOT CTX-1, which evaluates authorized application-owner context and independently verified BOLA attacks.
 
 ## Sources and constraints
 
@@ -16,9 +16,32 @@ Can contextual anomaly AI rank documented LANL red-team authentication activity 
 
 LANL red-team event records identify a subset of positively labeled activity; they do NOT establish that all other authentication events are benign. Report *sensitivity to publisher-documented red-team events* and *alert burden on unlabeled events*. Without independent negative adjudication, do not report true false-positive rate, precision or specificity. Matching key: (time, user@domain, source_computer, destination_computer). Report unmatched, ambiguous, multiply matched and missing source records; do not quietly discard them.
 
-## Candidate data partition, to freeze before scoring
+## Data provenance (verified 13 December 2026)
 
-Publisher timestamps start at second 1; define day = floor((timestamp - 1)/86400) + 1. Days 1–28 development, days 29–37 calibration, days 38–58 untouched holdout. Do NOT move split dates after examining label outcomes; if holdout has zero matched positive events, declare the primary endpoint undefined. An openly published retrospective corpus is NOT literally a prospective trial; registration describes analytical blinding by this team before first holdout scoring. Audit recurring users/hosts across temporal partitions and make no unwarranted independence claims.
+The study author downloaded the official files from LANL and recorded their SHA-256 values in `OFFICIAL_LANL_SHA256.txt`. CI run 49160111293 streamed the third-party mirror copies, and all five are byte-identical to the official files:
+
+| File | Events |
+|---|---|
+| auth.txt.gz | 1,051,430,459 |
+| proc.txt.gz | 426,045,096 |
+| flows.txt.gz | 129,977,412 |
+| dns.txt.gz | 40,821,591 |
+| redteam.txt.gz | 749 |
+
+The mirror is therefore used as the transport for the official data. Cite Kent (2015) as LANL requests.
+
+## Data partition, to freeze before scoring
+
+Day = floor((time - 1) / 86400) + 1. The same run counted red-team events per day, totals only, with no users or hosts inspected. Every red-team event falls on days 2 to 30, and there are none on days 31 to 58. The earlier candidate split, which used days 38 to 58 as the holdout, therefore had no positives and is withdrawn.
+
+| Window | Role | Red-team events | Authentication events |
+|---|---|---|---|
+| Days 1 to 12 | Development: features, models, debugging. Labels may be inspected | 338 | 198,793,449 |
+| Days 10 to 12 | Alert thresholds, set from alert volume on unlabeled events only | (within development) | |
+| Days 13 to 30 | Untouched test, scored once | 411 | 310,060,857 |
+| Days 31 to 58 | Not used for scoring (no labels); not used for training, so time only runs forward | 0 | 542,576,153 |
+
+The red-team events are bursty: day 9 has 273 and day 13 has 209. They form a few campaigns, not independent cases. Uncertainty is therefore estimated by a cluster bootstrap over red-team source user and source computer, and results are also reported day by day. These boundaries are fixed now, from the per-day totals above, and are not moved after any model is run.
 
 ## Candidate primary methods and fair baselines
 
