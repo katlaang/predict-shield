@@ -102,6 +102,17 @@ class DurableDatabaseTests(unittest.TestCase):
         inbox.commit_window(self.conn, T0, T0 + timedelta(hours=1), [REC_A], WITH_KEV)
         self.assertEqual(inbox.watermark(self.conn), T0 + timedelta(hours=3))
 
+    def test_stale_concurrent_kev_snapshot_cannot_regress_current_membership(self):
+        inbox.commit_window(self.conn, T0, T0 + timedelta(hours=3), [], WITH_KEV)
+        # The first poll fetched a later snapshot than this slow prior worker.
+        inbox.commit_window(self.conn, T0, T0 + timedelta(hours=1), [], EMPTY_KEV)
+        state = self.conn.execute(
+            "SELECT listed FROM ti_kev_membership WHERE cve=%s", (A,)).fetchone()[0]
+        self.assertTrue(state)
+        changes = self.conn.execute(
+            "SELECT count(*) FROM ti_events WHERE source='kev'").fetchone()[0]
+        self.assertEqual(changes, 1)
+
     def test_kev_listing_and_removal_generate_distinct_events(self):
         inbox.commit_window(self.conn, T0, T0 + timedelta(hours=1), [], WITH_KEV)
         inbox.commit_window(self.conn, T0, T0 + timedelta(hours=2), [], EMPTY_KEV)
