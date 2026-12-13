@@ -23,6 +23,7 @@ env:
   FLAWFINDER_VERSION: '2.0.19'
   REVIEW_MODEL: 'qwen2.5-coder:7b'
   FEASIBILITY_SEED: 'feasibility-2026-12-13'
+  FEASIBILITY_RUN_ID: '49129615894'
 
 jobs:
   unit-tests:
@@ -130,7 +131,7 @@ jobs:
         run: |
           {
             echo "formai: $(cat $RUNNER_TEMP/formai.sha256)"
-            echo "esbmc: $($RUNNER_TEMP/esbmc/bin/esbmc --version)"
+            echo "esbmc: $($RUNNER_TEMP/esbmc/bin/esbmc --version 2>&1 | head -1)"
             echo "cppcheck: $(cppcheck --version)"
             echo "flawfinder: $(flawfinder --version)"
             echo "semgrep: $(semgrep --version) rules $SEMGREP_RULES_COMMIT"
@@ -170,3 +171,33 @@ jobs:
         with:
           name: feasibility-report
           path: ${{ runner.temp }}/all/
+
+  feasibility-analysis:
+    needs: [unit-tests, plan]
+    if: needs.plan.outputs.stage == 'feasibility-analysis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'numpy==2.3.4'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: feasibility-[0-9]*
+          merge-multiple: true
+          path: ${{ runner.temp }}/all
+          run-id: ${{ env.FEASIBILITY_RUN_ID }}
+          github-token: ${{ github.token }}
+      - name: Details of the excluded bucket
+        working-directory: experiment-e/ai-code-review
+        run: |
+          A="$RUNNER_TEMP/all"; ls "$A" | head -50
+          python feasibility_analysis.py --dir "$A"
+          O=$(ls $A/oracle-*.jsonl | paste -sd,); S=$(ls $A/static-*.jsonl | paste -sd,); R=$(ls $A/reviewer-*.jsonl | paste -sd,)
+          python evaluate.py describe --oracle "$O" --static "$S" --reviewer "$R" --out "$A/describe.json"
+          cat $A/versions-0.txt $A/reviewer-env-*.json
