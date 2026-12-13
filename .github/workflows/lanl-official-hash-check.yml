@@ -1,10 +1,8 @@
 name: LANL mirror versus official hashes, and per-day counts (unscored)
 
+# Ran on 13 December 2026 as run 49160111293 (all five files matched). Manual only from now on,
+# so later pushes to this PR do not re-download 10 GB.
 on:
-  pull_request:
-    paths:
-      - 'experiment-b/public-data/OFFICIAL_LANL_SHA256.txt'
-      - '.github/workflows/lanl-official-hash-check.yml'
   workflow_dispatch:
 
 permissions:
