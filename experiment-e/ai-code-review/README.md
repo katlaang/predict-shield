@@ -1,6 +1,6 @@
 # Experiment E: AI review of AI-written C code
 
-**Status: feasibility.** No hypothesis has been registered yet, and nothing on this branch has read a calibration or test program.
+**Status: paused before registration, as future research.** Feasibility ran on the excluded hash bucket only (see FEASIBILITY.md). No hypothesis is registered, and no calibration or test program has been read.
 
 ## Question
 
@@ -47,3 +47,7 @@ No program is compiled to an executable or run.
 | `evaluate.py` | scoring, baseline selection and the paired bootstrap |
 | `make_names.py` | ordered program lists for each split |
 | `test_study.py` | unit tests |
+| `lock.py` | registration lock (not yet created) |
+| `scored_names.py`, `secondary.py`, `feasibility_analysis.py` | scored-program list, secondary tables, feasibility details |
+| `FEASIBILITY.md` | what the excluded bucket showed |
+| `PROTOCOL.md`, `protocol.json` | unregistered draft protocol |
