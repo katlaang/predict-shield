@@ -1,0 +1,24 @@
+# Mechanism-v3.1 historical registration reconciliation (retrospective intake, 2026-12-13)
+
+**Status: OPEN, NOT RECONCILED.** This dated review is written after the original trials. It is NOT a preregistration, not a replacement for `PREREGISTRATION.lock.json`, and not authorization to score with the historical lock. Issue #188 remains open.
+
+## Directly inspected files on default branch (2026-12-13)
+
+- `experiment-b/mechanism-lab/PREREGISTRATION.lock.json`: declares status `LOCKED`, timestamp `2026-11-21T06:21:13.073107+00:00`, historical lock SHA256 `52c22efebf40f5666f96db8785eb879e4906487209d5d44132c72c8eb1e92259`. The file manifest has no `outcome_report.py`.
+- `experiment-b/mechanism-lab/DEVIATIONS.md`: one entry dated `2026-11-21T06:46:02Z` for addition of `outcome_report.py` to covered code and `prereg_gate.py`, declaring `new_lock_sha256: 9422667f129b2da8d1d121387f2f8dc0a2b0f40777d6f4b7c635bf39243f973b`. This is an assertion in a repository document; its chronology has NOT been independently verified against commit and CI histories here.
+- `experiment-b/mechanism-lab/prereg_gate.py`: includes `outcome_report.py` in `COVERED_FILES` and permits a changed state only if it matches the last deviation hash. The gate's source currently states `PLAN_VERSION = "v3.1"`.
+
+Issue #188 reports a CI provenance mismatch for `outcome_report.py`, `pilot.py`, and `prereg_gate.py`. Current file text alone is **insufficient to establish exactly which bytes executed in each historical scored workflow**, which commits changed each file, or whether model outcomes were viewed before a change. Do not treat issue #188 as closed based on the above file inspection.
+
+## Required forensic reconciliation before closure
+
+1. Retrieve every historical scored workflow's exact checkout SHA, job execution timestamps, raw run logs and artifact digests, plus the original lock and any commits changing `pilot.py`, `prereg_gate.py` and `outcome_report.py`.
+2. Compute SHA256 of those files at each **actual run checkout**, and compare against original lock `files`, the declared deviation `942266...`, and any later state. Distinguish content hash, combined state hash, and Git blob SHA.
+3. Build a table of run ID, checked-out SHA, executed file digests, registration/deviation artifact and timestamp, result-viewing chronology, and classification (predeclared, documented deviation, retrospective/unregistered, unknown).
+4. Append, without rewriting old files or backdating, a dated retrospective note for every discrepancy. Explicitly downgrade provenance claims where temporal order is unverified. Keep failed historical CI visible.
+5. For any **future scored mechanism-v3.1** comparison, create a NEW prospective registration, lock its actual code and analysis scripts, and enforce the lock in CI before first heldout outcome. Do not bypass the original gate.
+6. Independently inspect the reconciliation table and CI evidence before resolving #188.
+
+## Separation from other studies
+
+The completed Stage 6 study in `katlaang/port-testbed` (PR #8) is a *different repository and registered experiment*: its hybrid selected the evidence rule, with no demonstrated learned-selector benefit. The merged historical KEV forecasting work in PREDICT-SHIELD PR #208 is likewise distinct. Neither resolves the mechanism-v3.1 evidence integrity gap. CTX-1 prospective live attack detection must have its own immutable provenance gate and **must not** inherit an unverified statement that issue #188 has been reconciled.
