@@ -113,6 +113,7 @@ class PreparedChange:
     spec: ChangeSpec
     upstream_sha256: str
     applicability_proof_sha256: str
+    current_include_sha256: str
 
 
 def prepare(*, report: dict, asset: dict, cve: str,
@@ -167,7 +168,8 @@ def prepare(*, report: dict, asset: dict, cve: str,
         action_id=plan["action_id"], new_content=after)
     return PreparedChange(
         plan, spec, report["sha256"],
-        hashlib.sha256(canonical(proof)).hexdigest())
+        hashlib.sha256(canonical(proof)).hexdigest(),
+        hashlib.sha256(current_include.encode('utf-8')).hexdigest())
 
 
 def dispatch(prepared: PreparedChange, *, target: RegisteredTarget,
@@ -175,7 +177,12 @@ def dispatch(prepared: PreparedChange, *, target: RegisteredTarget,
              dry_run: bool = True, now: datetime | None = None) -> dict:
     """Delegate to the EXISTING signed-approval executor; dry-run default."""
     if not isinstance(prepared, PreparedChange):
-        raise ValueError("Only an authenticated prepared case can dispatch")
+        raise ValueError("Only a prepared case can dispatch")
+    # A newly added protective rule must not be erased by an older plan.
+    # This is optimistic concurrency, not a substitute for a target lock.
+    observed = hashlib.sha256(adapter.read().encode("utf-8")).hexdigest()
+    if observed != prepared.current_include_sha256:
+        raise ValueError("Target changed after preparation; re-collect evidence and replan")
     return apply_change(plan=prepared.plan, spec=prepared.spec,
                         target=target, adapter=adapter, verify=verify,
                         audit_log=audit_log, approval=approval, dry_run=dry_run,
