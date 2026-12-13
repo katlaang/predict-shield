@@ -1,0 +1,33 @@
+name: Historical mechanism registration audit (read-only)
+
+on:
+  pull_request:
+    paths:
+      - 'tools/audit_mechanism_history.py'
+      - 'tools/test_audit_mechanism_history.py'
+      - '.github/workflows/mechanism-provenance-audit.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Unit tests only (no historical scoring, no lock modification)
+        env:
+          PYTHONPATH: tools
+        run: python -m unittest tools/test_audit_mechanism_history.py -v
+      - name: Verify original source files remain in repository
+        run: |
+          test -f experiment-b/mechanism-lab/PREREGISTRATION.lock.json
+          test -f experiment-b/mechanism-lab/DEVIATIONS.md
+          echo 'Historical files are present; issue #188 remains OPEN.'
