@@ -1,0 +1,407 @@
+"""Durable NVD/KEV event inbox and read-only assessments (PostgreSQL).
+
+The database, not GitHub Actions artifacts, owns the checkpoint. A polling
+window and its events commit atomically; a worker leases an event and commits
+the result with its acknowledgement in one transaction. Event processing is
+at-least-once; recorded assessment rows are idempotent per event. Neither
+path executes a remediation, contacts customer assets, or changes forecasts.
+
+Requires psycopg >=3; installed only in the dedicated service workflow.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from .event_cve_intelligence import (
+    CVE_ID, KEV, assess, canonical, fetch_modified, https_json, kev_index,
+    parse_time,
+)
+
+SOURCE = "nvd_modified"
+MAX_ATTEMPTS = 5
+LEASE_SECONDS = 300
+
+DDL = """
+CREATE TABLE IF NOT EXISTS ti_cursor (
+    source TEXT PRIMARY KEY,
+    watermark TIMESTAMPTZ NOT NULL,
+    changed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS ti_events (
+    id BIGSERIAL PRIMARY KEY,
+    source TEXT NOT NULL CHECK (source IN ('nvd', 'kev')),
+    external_id TEXT NOT NULL,
+    payload_sha256 TEXT NOT NULL,
+    payload JSONB NOT NULL,
+    status TEXT NOT NULL DEFAULT 'PENDING'
+        CHECK (status IN ('PENDING', 'LEASED', 'DONE', 'DEAD')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    lease_token UUID,
+    lease_until TIMESTAMPTZ,
+    next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    first_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    completed_at TIMESTAMPTZ,
+    last_error TEXT,
+    UNIQUE (source, external_id, payload_sha256)
+);
+CREATE INDEX IF NOT EXISTS ti_claim_idx
+    ON ti_events(status, next_attempt_at, id);
+CREATE TABLE IF NOT EXISTS ti_kev_membership (
+    cve TEXT PRIMARY KEY,
+    listed BOOLEAN NOT NULL,
+    payload_sha256 TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS ti_batches (
+    id BIGSERIAL PRIMARY KEY,
+    window_start TIMESTAMPTZ NOT NULL,
+    window_end TIMESTAMPTZ NOT NULL,
+    nvd_sha256 TEXT NOT NULL,
+    kev_sha256 TEXT NOT NULL,
+    fetched_nvd_count INTEGER NOT NULL,
+    ingested_event_count INTEGER NOT NULL,
+    committed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS ti_assessments (
+    event_id BIGINT PRIMARY KEY REFERENCES ti_events(id),
+    report JSONB NOT NULL,
+    report_sha256 TEXT NOT NULL,
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS ti_attempt_log (
+    id BIGSERIAL PRIMARY KEY,
+    event_id BIGINT NOT NULL REFERENCES ti_events(id),
+    occurrence TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '',
+    happened_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+"""
+
+
+def connect(dsn: str | None = None):
+    from psycopg import connect as pgconnect
+    url = dsn or os.environ.get("PREDICT_SHIELD_TI_DSN")
+    if not url:
+        raise ValueError("PREDICT_SHIELD_TI_DSN is required; no ephemeral database fallback")
+    return pgconnect(url, autocommit=True, connect_timeout=10)
+
+
+def initialize(conn) -> None:
+    with conn.transaction():
+        for statement in DDL.split(";"):
+            if statement.strip():
+                conn.execute(statement)
+
+
+def initialize_cursor(conn, bootstrap: datetime) -> datetime:
+    if bootstrap.tzinfo is None:
+        raise ValueError("Bootstrap timestamp must be timezone-aware")
+    with conn.transaction():
+        conn.execute(
+            "INSERT INTO ti_cursor(source, watermark) VALUES (%s,%s) "
+            "ON CONFLICT(source) DO NOTHING", (SOURCE, bootstrap))
+        return conn.execute(
+            "SELECT watermark FROM ti_cursor WHERE source=%s FOR UPDATE",
+            (SOURCE,)).fetchone()[0]
+
+
+def watermark(conn) -> datetime:
+    row = conn.execute("SELECT watermark FROM ti_cursor WHERE source=%s",
+                       (SOURCE,)).fetchone()
+    if row is None:
+        raise ValueError("No durable cursor; use explicit --bootstrap first")
+    return row[0]
+
+
+def _digest(document: dict) -> str:
+    return hashlib.sha256(canonical(document)).hexdigest()
+
+
+def _insert_event(conn, source: str, cve: str, document: dict) -> bool:
+    from psycopg.types.json import Jsonb
+    if not isinstance(cve, str) or not CVE_ID.fullmatch(cve):
+        raise ValueError("Invalid source CVE ID")
+    digest = _digest(document)
+    row = conn.execute(
+        "INSERT INTO ti_events(source,external_id,payload_sha256,payload) "
+        "VALUES (%s,%s,%s,%s) "
+        "ON CONFLICT(source,external_id,payload_sha256) DO NOTHING RETURNING id",
+        (source, cve, digest, Jsonb(document))).fetchone()
+    return row is not None
+
+
+def commit_window(conn, start: datetime, end: datetime,
+                  nvd_records: list[dict], kev_payload: dict) -> int:
+    """All-or-nothing: event writes, KEV membership and cursor in one tx."""
+    if (start.tzinfo is None or end.tzinfo is None or
+            not start < end or end - start > timedelta(days=2)):
+        raise ValueError("Invalid bounded polling window")
+    kev_set = kev_index(kev_payload)  # validate before any database mutation
+    nvd_ids = set()
+    for record in nvd_records:
+        if not isinstance(record, dict) or not CVE_ID.fullmatch(str(record.get("id", ""))):
+            raise ValueError("Invalid NVD record")
+        if record["id"] in nvd_ids:
+            raise ValueError("Repeated CVE within one NVD response")
+        nvd_ids.add(record["id"])
+    from psycopg.types.json import Jsonb
+    inserted = 0
+    with conn.transaction():
+        # Lock cursor so concurrent ingesters cannot rewind the checkpoint.
+        cursor = conn.execute(
+            "SELECT watermark FROM ti_cursor WHERE source=%s FOR UPDATE",
+            (SOURCE,)).fetchone()
+        if cursor is None:
+            raise ValueError("Missing durable cursor")
+        for record in nvd_records:
+            inserted += int(_insert_event(conn, "nvd", record["id"], record))
+        # A slow concurrent poll may commit after a newer window. Do not
+        # let its older KEV snapshot regress current membership state.
+        if end > cursor[0]:
+            previous = {
+                row[0]: (row[1], row[2])
+                for row in conn.execute(
+                    "SELECT cve,listed,payload_sha256 FROM ti_kev_membership").fetchall()
+            }
+            for entry in kev_payload["vulnerabilities"]:
+                cve = entry["cveID"]
+                digest = _digest(entry)
+                if previous.get(cve) != (True, digest):
+                    inserted += int(_insert_event(
+                        conn, "kev", cve, {"listed": True, "record": entry}))
+                conn.execute(
+                    "INSERT INTO ti_kev_membership(cve,listed,payload_sha256) "
+                    "VALUES (%s,TRUE,%s) ON CONFLICT(cve) DO UPDATE "
+                    "SET listed=TRUE,payload_sha256=excluded.payload_sha256,updated_at=now()",
+                    (cve, digest))
+            # Removal is an event, not silently retained as active exploitation.
+            for cve, (listed, _) in previous.items():
+                if listed and cve not in kev_set:
+                    change = {"listed": False, "cveID": cve}
+                    inserted += int(_insert_event(conn, "kev", cve, change))
+                    conn.execute(
+                        "UPDATE ti_kev_membership SET listed=FALSE,"
+                        "payload_sha256=%s,updated_at=now() WHERE cve=%s",
+                        (_digest(change), cve))
+            if end > cursor[0]:
+                conn.execute(
+                    "UPDATE ti_cursor SET watermark=%s,changed_at=now() WHERE source=%s",
+                    (end, SOURCE))
+        conn.execute(
+            "INSERT INTO ti_batches(window_start,window_end,nvd_sha256,kev_sha256,"
+            "fetched_nvd_count,ingested_event_count) VALUES(%s,%s,%s,%s,%s,%s)",
+            (start, end, _digest(nvd_records), _digest(kev_payload),
+             len(nvd_records), inserted))
+    return inserted
+
+
+def poll(conn, *, through: datetime, max_windows: int = 2,
+         lookback: timedelta = timedelta(minutes=30),
+         fetch_nvd=fetch_modified, fetch_kev=lambda: https_json(KEV)) -> list[dict]:
+    """Advance from the durable watermark; each 1-day chunk fully committed."""
+    if (through.tzinfo is None or not 1 <= max_windows <= 30 or
+            not timedelta(0) <= lookback <= timedelta(hours=2)):
+        raise ValueError("Invalid poll bounds")
+    outcome = []
+    for _ in range(max_windows):
+        current = watermark(conn)
+        if current >= through:
+            break
+        end = min(current + timedelta(days=1), through)
+        start = current - lookback
+        # No cursor advancement when either upstream fetch fails.
+        nvd = fetch_nvd(start, end)
+        kev = fetch_kev()
+        new = commit_window(conn, start, end, nvd, kev)
+        outcome.append({"start": start.isoformat(), "end": end.isoformat(),
+                        "nvd_records": len(nvd), "new_events": new})
+    return outcome
+
+
+def claim(conn, *, at: datetime | None = None,
+          lease_seconds: int = LEASE_SECONDS) -> dict | None:
+    """Claim one pending or expired lease with SKIP LOCKED; stale tokens fail."""
+    if not 1 <= lease_seconds <= 3600:
+        raise ValueError("Invalid lease")
+    now = at or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        raise ValueError("Lease time must be timezone-aware")
+    token = uuid.uuid4()
+    with conn.transaction():
+        # A worker can crash on its final allowed lease. Convert expired
+        # exhausted leases to retained DEAD records instead of stranding them.
+        exhausted = conn.execute(
+            "SELECT id FROM ti_events WHERE status='LEASED' "
+            "AND lease_until<=%s AND attempts >= %s "
+            "FOR UPDATE SKIP LOCKED", (now, MAX_ATTEMPTS)).fetchall()
+        for expired in exhausted:
+            conn.execute(
+                "UPDATE ti_events SET status='DEAD', lease_token=NULL, "
+                "lease_until=NULL, last_error='Last lease expired without acknowledgement' "
+                "WHERE id=%s", (expired[0],))
+            conn.execute(
+                "INSERT INTO ti_attempt_log(event_id,occurrence,detail) "
+                "VALUES(%s,'LEASE_EXHAUSTED','Final lease expired')", (expired[0],))
+        row = conn.execute(
+            "SELECT id FROM ti_events WHERE "
+            "((status='PENDING' AND next_attempt_at<=%s) "
+            "OR (status='LEASED' AND lease_until<=%s)) "
+            "AND attempts<%s ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1",
+            (now, now, MAX_ATTEMPTS)).fetchone()
+        if row is None:
+            return None
+        event = conn.execute(
+            "UPDATE ti_events SET status='LEASED',attempts=attempts+1,"
+            "lease_token=%s,lease_until=%s WHERE id=%s "
+            "RETURNING id,source,external_id,payload,attempts",
+            (token, now + timedelta(seconds=lease_seconds), row[0])).fetchone()
+        conn.execute("INSERT INTO ti_attempt_log(event_id,occurrence) VALUES (%s,'LEASED')",
+                     (event[0],))
+        return {"id": event[0], "source": event[1], "cve": event[2],
+                "payload": event[3], "attempts": event[4], "token": token}
+
+
+def complete(conn, event: dict, report: dict, *, at: datetime | None = None) -> None:
+    """Atomic result + DONE acknowledgement, only for an unexpired lease."""
+    from psycopg.types.json import Jsonb
+    now = at or datetime.now(timezone.utc)
+    if now.tzinfo is None or not isinstance(report, dict):
+        raise ValueError("Invalid completion")
+    with conn.transaction():
+        row = conn.execute(
+            "SELECT id FROM ti_events WHERE id=%s AND status='LEASED' "
+            "AND lease_token=%s AND lease_until>%s FOR UPDATE",
+            (event["id"], event["token"], now)).fetchone()
+        if row is None:
+            raise ValueError("Lease expired, stolen or invalid; cannot acknowledge")
+        conn.execute(
+            "INSERT INTO ti_assessments(event_id,report,report_sha256) "
+            "VALUES(%s,%s,%s) ON CONFLICT(event_id) DO NOTHING",
+            (event["id"], Jsonb(report), _digest(report)))
+        conn.execute(
+            "UPDATE ti_events SET status='DONE',lease_token=NULL,lease_until=NULL,"
+            "completed_at=%s WHERE id=%s",
+            (now, event["id"]))
+        conn.execute(
+            "INSERT INTO ti_attempt_log(event_id,occurrence) VALUES(%s,'DONE')",
+            (event["id"],))
+
+
+def fail(conn, event: dict, error: Exception, *, at: datetime | None = None) -> None:
+    """Retain and retry on failure; bounded attempts go DEAD for operator replay."""
+    now = at or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        raise ValueError("Failure time must be timezone-aware")
+    delay = timedelta(seconds=min(3600, 2 ** min(event["attempts"], 12)))
+    with conn.transaction():
+        row = conn.execute(
+            "UPDATE ti_events SET status=CASE WHEN attempts >= %s "
+            "THEN 'DEAD' ELSE 'PENDING' END,lease_token=NULL,lease_until=NULL,"
+            "next_attempt_at=%s,last_error=%s "
+            "WHERE id=%s AND status='LEASED' AND lease_token=%s RETURNING id",
+            (MAX_ATTEMPTS, now + delay, str(error)[:500],
+             event["id"], event["token"])).fetchone()
+        if row is None:
+            raise ValueError("Cannot fail an event without its active lease")
+        conn.execute(
+            "INSERT INTO ti_attempt_log(event_id,occurrence,detail) "
+            "VALUES(%s,'FAILED',%s)",
+            (event["id"], str(error)[:500]))
+
+
+def replay_dead(conn, event_id: int, *, reason: str) -> None:
+    if event_id < 1 or not reason.strip():
+        raise ValueError("Event ID and operator reason required")
+    with conn.transaction():
+        row = conn.execute(
+            "UPDATE ti_events SET status='PENDING',attempts=0,"
+            "next_attempt_at=now(),last_error=NULL WHERE id=%s AND status='DEAD' "
+            "RETURNING id", (event_id,)).fetchone()
+        if row is None:
+            raise ValueError("Only DEAD events can be manually replayed")
+        conn.execute(
+            "INSERT INTO ti_attempt_log(event_id,occurrence,detail) "
+            "VALUES(%s,'MANUAL_REPLAY',%s)", (event_id, reason[:500]))
+
+
+def build_review(conn, event: dict) -> dict:
+    """Read-only assessment; no asset is claimed vulnerable without proof."""
+    cve = event["cve"]
+    membership = conn.execute(
+        "SELECT listed FROM ti_kev_membership WHERE cve=%s", (cve,)).fetchone()
+    is_kev = bool(membership and membership[0])
+    if event["source"] == "nvd":
+        report = assess([event["payload"]], {cve} if is_kev else set(), [])
+        status = "REVIEW_APPLICABILITY"
+    else:
+        # CISA may list a CVE before NVD has a usable record.
+        report = {"schema": "predict-shield/kev-update-review/1",
+                  "cve": cve, "current_kev_membership": is_kev,
+                  "event_kev_membership": bool(event["payload"].get("listed")),
+                  "asset_applicability": "UNKNOWN", "action": "REVIEW_APPLICABILITY"}
+        status = "REVIEW_APPLICABILITY"
+    return {
+        "schema": "predict-shield/durable-event-review/1",
+        "event_id": event["id"], "cve": cve, "source": event["source"],
+        "review_status": status, "assessment": report,
+        "action_executed": False, "asset_vulnerability_confirmed": False,
+    }
+
+
+def work(conn, *, limit: int = 100, handler=build_review) -> dict:
+    if not 1 <= limit <= 1000:
+        raise ValueError("Invalid worker limit")
+    done = failures = 0
+    for _ in range(limit):
+        event = claim(conn)
+        if event is None:
+            break
+        try:
+            result = handler(conn, event)
+            complete(conn, event, result)
+            done += 1
+        except Exception as exc:
+            fail(conn, event, exc)
+            failures += 1
+    return {"processed": done, "failed": failures}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("init")
+    poll_cli = sub.add_parser("poll")
+    poll_cli.add_argument("--bootstrap", help="Required on first run, ISO8601 with timezone")
+    poll_cli.add_argument("--through", help="UTC checkpoint upper bound; default now - five minutes")
+    poll_cli.add_argument("--max-windows", type=int, default=2)
+    worker_cli = sub.add_parser("work")
+    worker_cli.add_argument("--limit", type=int, default=100)
+    replay_cli = sub.add_parser("replay-dead")
+    replay_cli.add_argument("--id", type=int, required=True)
+    replay_cli.add_argument("--reason", required=True)
+    args = parser.parse_args()
+    with connect() as conn:
+        initialize(conn)
+        if args.command == "init":
+            print("Schema present; cursor is unchanged")
+        elif args.command == "poll":
+            if args.bootstrap:
+                initialize_cursor(conn, parse_time(args.bootstrap))
+            through = parse_time(args.through) if args.through else (
+                datetime.now(timezone.utc) - timedelta(minutes=5))
+            print(json.dumps(poll(conn, through=through,
+                                  max_windows=args.max_windows), sort_keys=True))
+        elif args.command == "work":
+            print(json.dumps(work(conn, limit=args.limit), sort_keys=True))
+        else:
+            replay_dead(conn, args.id, reason=args.reason)
+            print("DEAD event returned to pending with recorded operator reason")
+
+
+if __name__ == "__main__":
+    main()
