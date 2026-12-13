@@ -1,0 +1,14 @@
+{
+ "status": "LOCKED",
+ "files": {
+  "experiment-b/public-data/PROTOCOL_PUBLIC_CONTEXT_LANL_DARPA_2026_12_13.md": "6b4e0daf52bb316ea842b198026458c000c073289a4226ec3a56c92a3c63e987",
+  "experiment-b/public-data/OFFICIAL_LANL_SHA256.txt": "44618ab826521b617e8cce9c8da030500eaba56b91417798f58b5f3ec167d1b6",
+  "experiment-b/public-data/FEATURES_SHA256.txt": "039ff9f58ba4888d77dd8abcf094dab93c45a5b0713f28e2a77f297c2f97272e",
+  "experiment-b/public-data/lanl_features.py": "c9e3b6c2bab60d178736995fccda0f6c7f6cdc9adee819e87ca92ab572d9c8a1",
+  "experiment-b/public-data/lanl_eval.py": "8c28456a5e4d5b6ab9a667d36c82f7ef4b30770f55856f724fa5af8fc1325d8f",
+  "experiment-b/public-data/lanl_lock.py": "b7d11a0a2f8d804651dbaf77f2ef4e616975fbd7087f905bf1c2d0a781e467c3",
+  ".github/workflows/lanl-study.yml": "44a1889b50aff14db92a441650cfe1162b186aaf05db8eaf9d01191f3eff88ad"
+ },
+ "lock_sha256": "935d6cc1ab5deffa796108221c9cacea476ac7ad5a47d7ae22a7a34b55b3e69e",
+ "locked_at": "2026-12-13T21:15:55.009290+00:00"
+}
