@@ -160,35 +160,38 @@ def commit_window(conn, start: datetime, end: datetime,
             raise ValueError("Missing durable cursor")
         for record in nvd_records:
             inserted += int(_insert_event(conn, "nvd", record["id"], record))
-        previous = {
-            row[0]: (row[1], row[2])
-            for row in conn.execute(
-                "SELECT cve,listed,payload_sha256 FROM ti_kev_membership").fetchall()
-        }
-        for entry in kev_payload["vulnerabilities"]:
-            cve = entry["cveID"]
-            digest = _digest(entry)
-            if previous.get(cve) != (True, digest):
-                inserted += int(_insert_event(
-                    conn, "kev", cve, {"listed": True, "record": entry}))
-            conn.execute(
-                "INSERT INTO ti_kev_membership(cve,listed,payload_sha256) "
-                "VALUES (%s,TRUE,%s) ON CONFLICT(cve) DO UPDATE "
-                "SET listed=TRUE,payload_sha256=excluded.payload_sha256,updated_at=now()",
-                (cve, digest))
-        # Removal is an event, not silently retained as active exploitation.
-        for cve, (listed, _) in previous.items():
-            if listed and cve not in kev_set:
-                change = {"listed": False, "cveID": cve}
-                inserted += int(_insert_event(conn, "kev", cve, change))
-                conn.execute(
-                    "UPDATE ti_kev_membership SET listed=FALSE,"
-                    "payload_sha256=%s,updated_at=now() WHERE cve=%s",
-                    (_digest(change), cve))
+        # A slow concurrent poll may commit after a newer window. Do not
+        # let its older KEV snapshot regress current membership state.
         if end > cursor[0]:
-            conn.execute(
-                "UPDATE ti_cursor SET watermark=%s,changed_at=now() WHERE source=%s",
-                (end, SOURCE))
+            previous = {
+                row[0]: (row[1], row[2])
+                for row in conn.execute(
+                    "SELECT cve,listed,payload_sha256 FROM ti_kev_membership").fetchall()
+            }
+            for entry in kev_payload["vulnerabilities"]:
+                cve = entry["cveID"]
+                digest = _digest(entry)
+                if previous.get(cve) != (True, digest):
+                    inserted += int(_insert_event(
+                        conn, "kev", cve, {"listed": True, "record": entry}))
+                conn.execute(
+                    "INSERT INTO ti_kev_membership(cve,listed,payload_sha256) "
+                    "VALUES (%s,TRUE,%s) ON CONFLICT(cve) DO UPDATE "
+                    "SET listed=TRUE,payload_sha256=excluded.payload_sha256,updated_at=now()",
+                    (cve, digest))
+            # Removal is an event, not silently retained as active exploitation.
+            for cve, (listed, _) in previous.items():
+                if listed and cve not in kev_set:
+                    change = {"listed": False, "cveID": cve}
+                    inserted += int(_insert_event(conn, "kev", cve, change))
+                    conn.execute(
+                        "UPDATE ti_kev_membership SET listed=FALSE,"
+                        "payload_sha256=%s,updated_at=now() WHERE cve=%s",
+                        (_digest(change), cve))
+            if end > cursor[0]:
+                conn.execute(
+                    "UPDATE ti_cursor SET watermark=%s,changed_at=now() WHERE source=%s",
+                    (end, SOURCE))
         conn.execute(
             "INSERT INTO ti_batches(window_start,window_end,nvd_sha256,kev_sha256,"
             "fetched_nvd_count,ingested_event_count) VALUES(%s,%s,%s,%s,%s,%s)",
