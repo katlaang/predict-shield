@@ -1,0 +1,172 @@
+name: AI code review of AI-written C (experiment E)
+
+on:
+  pull_request:
+    paths:
+      - 'experiment-e/ai-code-review/**'
+      - '.github/workflows/ai-code-review.yml'
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: 'feasibility (excluded bucket 99 only)'
+        default: 'feasibility'
+
+permissions:
+  contents: read
+
+env:
+  FORMAI_COMMIT: 0056a748b8a087e533be94a3ad2b2135065b0102
+  FORMAI_7Z_SHA256: 3098694cee2f4eb37e19d4c2bb7f0c2a5e053c50169a9a4679b1c3b4f6dd03c4
+  ESBMC_ZIP_SHA256: 900bdd6935823acc283d6d21238f7ee8702cc4702fd2b287dcc64e1f3b73b5c0
+  SEMGREP_RULES_COMMIT: 42b26ef1bb1f6335270e25cc27133deb16edd416
+  SEMGREP_VERSION: '1.189.0'
+  FLAWFINDER_VERSION: '2.0.19'
+  REVIEW_MODEL: 'qwen2.5-coder:7b'
+  FEASIBILITY_SEED: 'feasibility-2026-12-13'
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'numpy==2.3.4'
+      - working-directory: experiment-e/ai-code-review
+        run: python -m unittest test_study -v
+
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      stage: ${{ steps.s.outputs.stage }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        run: |
+          S="${{ github.event.inputs.stage }}"
+          [ -z "$S" ] && S="$(tr -d '[:space:]' < experiment-e/ai-code-review/STAGE)"
+          echo "stage=$S" >> "$GITHUB_OUTPUT"; echo "stage: $S"
+
+  feasibility:
+    if: needs.plan.outputs.stage == 'feasibility'
+    needs: [unit-tests, plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Tools
+        run: |
+          set -e
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cppcheck
+          pip install 'numpy==2.3.4' 'py7zr==1.0.0' "flawfinder==$FLAWFINDER_VERSION" "semgrep==$SEMGREP_VERSION"
+          git clone -q https://github.com/semgrep/semgrep-rules "$RUNNER_TEMP/semgrep-rules"
+          git -C "$RUNNER_TEMP/semgrep-rules" checkout -q "$SEMGREP_RULES_COMMIT"
+          curl -fsSL -o "$RUNNER_TEMP/esbmc.zip" https://github.com/esbmc/esbmc/releases/download/v7.5/ESBMC-Linux.zip
+          echo "$ESBMC_ZIP_SHA256  $RUNNER_TEMP/esbmc.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/esbmc.zip" -d "$RUNNER_TEMP/esbmc" && chmod +x "$RUNNER_TEMP/esbmc/bin/esbmc"
+      - name: Dataset (FormAI-v2 without clones, pinned commit)
+        run: |
+          set -e
+          git clone -q --filter=blob:none --no-checkout https://github.com/FormAI-Dataset/FormAI-dataset "$RUNNER_TEMP/formai"
+          git -C "$RUNNER_TEMP/formai" checkout -q "$FORMAI_COMMIT" -- FormAI-v2-DATASET_without_clones.7z
+          echo "$FORMAI_7Z_SHA256  $RUNNER_TEMP/formai/FormAI-v2-DATASET_without_clones.7z" | sha256sum -c -
+          sha256sum "$RUNNER_TEMP/formai/FormAI-v2-DATASET_without_clones.7z" > "$RUNNER_TEMP/formai.sha256"
+          python -I -c "import py7zr,sys; py7zr.SevenZipFile(sys.argv[1]).extractall(sys.argv[2])" "$RUNNER_TEMP/formai/FormAI-v2-DATASET_without_clones.7z" "$RUNNER_TEMP/data"
+          ls "$RUNNER_TEMP/data/DATASET-v2_without_clones" | wc -l
+      - name: Program list (excluded bucket only)
+        working-directory: experiment-e/ai-code-review
+        run: |
+          python make_names.py --src-dir "$RUNNER_TEMP/data/DATASET-v2_without_clones" --split feasibility \
+            --seed "$FEASIBILITY_SEED" --start 0 --per-model 30 --out "$RUNNER_TEMP/names.txt"
+          python -c "import sys; n=open(sys.argv[1]).read().split(); print(len(n)); s=int(sys.argv[2]); open(sys.argv[3],'w').write('\n'.join(n[s::10])+'\n')" \
+            "$RUNNER_TEMP/names.txt" "${{ matrix.shard }}" "$RUNNER_TEMP/shard.txt"
+          wc -l < "$RUNNER_TEMP/shard.txt"
+      - name: Oracle (ESBMC 7.5, runs A and B)
+        working-directory: experiment-e/ai-code-review
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          python oracle.py --esbmc "$RUNNER_TEMP/esbmc/bin/esbmc" --src-dir "$RUNNER_TEMP/data/DATASET-v2_without_clones" \
+            --names "$RUNNER_TEMP/shard.txt" --out "$RUNNER_TEMP/out/oracle-${{ matrix.shard }}.jsonl" --run-b all
+      - name: Static analysis
+        working-directory: experiment-e/ai-code-review
+        run: |
+          python static_tools.py --src-dir "$RUNNER_TEMP/data/DATASET-v2_without_clones" --names "$RUNNER_TEMP/shard.txt" \
+            --semgrep-rules "$RUNNER_TEMP/semgrep-rules/c/lang" --out "$RUNNER_TEMP/out/static-${{ matrix.shard }}.jsonl"
+      - name: Start Ollama (CPU only) and pull the review model
+        run: |
+          set -e
+          docker run --rm -d --name ollama -p 127.0.0.1:11434:11434 ollama/ollama:latest
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:11434/api/version >/dev/null && break; sleep 2; done
+          docker exec ollama ollama pull "$REVIEW_MODEL"
+          python - <<'PY'
+          import json, os, subprocess, urllib.request
+          tags = json.load(urllib.request.urlopen("http://127.0.0.1:11434/api/tags"))
+          ver = json.load(urllib.request.urlopen("http://127.0.0.1:11434/api/version"))
+          img = subprocess.run(["docker", "image", "inspect", "--format", "{{index .RepoDigests 0}}", "ollama/ollama:latest"],
+                               capture_output=True, text=True).stdout.strip()
+          m = [t for t in tags["models"] if t["name"] == os.environ["REVIEW_MODEL"]]
+          assert len(m) == 1
+          out = {"model": m[0]["name"], "model_digest": m[0]["digest"], "ollama_version": ver["version"], "ollama_image": img}
+          print(out)
+          json.dump(out, open(os.path.join(os.environ["RUNNER_TEMP"], "out", "reviewer-env-${{ matrix.shard }}.json"), "w"))
+          PY
+      - name: AI reviewer
+        working-directory: experiment-e/ai-code-review
+        run: |
+          python reviewer.py --src-dir "$RUNNER_TEMP/data/DATASET-v2_without_clones" --names "$RUNNER_TEMP/shard.txt" \
+            --model "$REVIEW_MODEL" --out "$RUNNER_TEMP/out/reviewer-${{ matrix.shard }}.jsonl"
+      - name: Versions
+        working-directory: experiment-e/ai-code-review
+        run: |
+          {
+            echo "formai: $(cat $RUNNER_TEMP/formai.sha256)"
+            echo "esbmc: $($RUNNER_TEMP/esbmc/bin/esbmc --version)"
+            echo "cppcheck: $(cppcheck --version)"
+            echo "flawfinder: $(flawfinder --version)"
+            echo "semgrep: $(semgrep --version) rules $SEMGREP_RULES_COMMIT"
+            echo "gcc: $(gcc --version | head -1)"
+            echo "clang: $(clang --version | head -1)"
+            echo "prompt_sha256: $(python -c 'import reviewer; print(reviewer.prompt_fingerprint())')"
+          } | tee "$RUNNER_TEMP/out/versions-${{ matrix.shard }}.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feasibility-${{ matrix.shard }}
+          path: ${{ runner.temp }}/out/
+
+  feasibility-report:
+    needs: [plan, feasibility]
+    if: always() && needs.plan.outputs.stage == 'feasibility'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'numpy==2.3.4'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: feasibility-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/all
+      - name: Describe (no hypotheses are tested on this bucket)
+        working-directory: experiment-e/ai-code-review
+        run: |
+          A="$RUNNER_TEMP/all"
+          O=$(ls $A/oracle-*.jsonl | paste -sd,); S=$(ls $A/static-*.jsonl | paste -sd,); R=$(ls $A/reviewer-*.jsonl | paste -sd,)
+          python evaluate.py describe --oracle "$O" --static "$S" --reviewer "$R" --out "$A/feasibility-report.json"
+          cat $A/versions-0.txt $A/reviewer-env-0.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feasibility-report
+          path: ${{ runner.temp }}/all/
