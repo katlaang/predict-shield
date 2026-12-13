@@ -33,3 +33,12 @@ The completed Stage 6 study in `katlaang/port-testbed` (PR #8) is a *different r
 ### Reproducible audit program introduced on PR #235
 
 `tools/audit_mechanism_history.py` reads an investigator-supplied JSON manifest of `run_id` and full `checkout_sha`, compares the three implicated file contents at each Git checkout with the original locked SHA256 values, and writes a JSON report that **always** says `issue188_resolved=false`. The original locked manifest has no `outcome_report.py`, so its match status is null. Unit tests are in `tools/test_audit_mechanism_history.py`; the read-only CI check is `.github/workflows/mechanism-provenance-audit.yml`. No historical runs have yet been mapped or independently reconciled through this program.
+
+
+## First scored-run checkout independently recovered from GitHub Actions (2026-12-13 review)
+
+[Workflow run #44879497946](https://github.com/katlaang/predict-shield/actions/runs/44879497946), job `136771445615`, completed successfully on 2026-11-21 UTC. The archived job log shows checkout fetching exact commit `4f154d399d7a3f88087d200be7299fd05b9b9016` and `git log -1 --format=%H` returning that same SHA at 07:16:56 UTC. The gate ran at 07:16:57 UTC and printed **`PASS: differs from the lock; change recorded in DEVIATIONS.md`** at 07:16:58 UTC. It printed combined current hash `9422667f129b2da8d1d121387f2f8dc0a2b0f40777d6f4b7c635bf39243f973b`, identical to the deviation entry's declared combined hash. The workflow's controls and scored-trial steps also concluded success. The workflow created results commit `e8535efe65c10d56a7045dd00775ee134482b120` for run #44879497946.
+
+This independently documents **one** scored run whose gate accepted the pre-existing documented deviation. It does NOT independently prove when the deviation was first authored, whether all runs were held to the same lock, or whether a later PR #187 CI mismatch represents historical result contamination. The recorded control and trial outputs must still be audited against the intended source/plan and any subsequent historical runs. No alteration to the original lock or reported measurements is justified.
+
+The checked checkout has been added to `docs/evidence/mechanism-v31-confirmed-run-manifest.json`. The read-only Git file comparison tool will also process this manifest in CI. The tool's internal `source=UNVERIFIED_INVESTIGATOR_MANIFEST` is intentionally conservative: independent verification here comes from the linked GitHub Actions job log, not from a manifest flag.
