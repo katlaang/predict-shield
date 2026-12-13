@@ -36,6 +36,8 @@ class DurableDatabaseTests(unittest.TestCase):
                 "TRUNCATE ti_attempt_log,ti_assessments,ti_events,ti_batches,"
                 "ti_kev_membership,ti_cursor RESTART IDENTITY CASCADE")
         inbox.initialize_cursor(self.conn, T0)
+        # Leases are eligible after real DB insertion time, not historical fixture time.
+        self.base = datetime.now(timezone.utc) + timedelta(seconds=2)
 
     def tearDown(self):
         self.conn.close()
@@ -125,16 +127,16 @@ class DurableDatabaseTests(unittest.TestCase):
 
     def test_expired_lease_reclaimed_old_worker_cannot_ack(self):
         inbox.commit_window(self.conn, T0, T0 + timedelta(hours=1), [REC_A], EMPTY_KEV)
-        first = inbox.claim(self.conn, at=T0 + timedelta(hours=2), lease_seconds=10)
-        self.assertIsNone(inbox.claim(self.conn, at=T0 + timedelta(hours=2, seconds=5)))
-        second = inbox.claim(self.conn, at=T0 + timedelta(hours=2, seconds=11))
+        first = inbox.claim(self.conn, at=self.base + timedelta(hours=2), lease_seconds=10)
+        self.assertIsNone(inbox.claim(self.conn, at=self.base + timedelta(hours=2, seconds=5)))
+        second = inbox.claim(self.conn, at=self.base + timedelta(hours=2, seconds=11))
         self.assertEqual(first["id"], second["id"])
         self.assertNotEqual(first["token"], second["token"])
         with self.assertRaises(ValueError):
             inbox.complete(self.conn, first, {"stale": True},
-                           at=T0 + timedelta(hours=2, seconds=12))
+                           at=self.base + timedelta(hours=2, seconds=12))
         inbox.complete(self.conn, second, {"confirmed": "assessment-only"},
-                       at=T0 + timedelta(hours=2, seconds=12))
+                       at=self.base + timedelta(hours=2, seconds=12))
         self.assertEqual(self.count("ti_assessments"), 1)
         self.assertEqual(self.conn.execute(
             "SELECT status FROM ti_events WHERE id=%s", (first["id"],)).fetchone()[0], "DONE")
@@ -142,15 +144,15 @@ class DurableDatabaseTests(unittest.TestCase):
     def test_worker_exception_retained_and_manual_replay_audited(self):
         inbox.commit_window(self.conn, T0, T0 + timedelta(hours=1), [REC_A], EMPTY_KEV)
         for i in range(inbox.MAX_ATTEMPTS):
-            at = T0 + timedelta(hours=2 + i)
+            at = self.base + timedelta(hours=2 + i)
             item = inbox.claim(self.conn, at=at, lease_seconds=30)
             self.assertIsNotNone(item)
             inbox.fail(self.conn, item, ValueError("simulated failure"), at=at)
-        self.assertIsNone(inbox.claim(self.conn, at=T0 + timedelta(hours=20)))
+        self.assertIsNone(inbox.claim(self.conn, at=self.base + timedelta(hours=20)))
         row = self.conn.execute("SELECT status FROM ti_events").fetchone()
         self.assertEqual(row[0], "DEAD")
         inbox.replay_dead(self.conn, item["id"], reason="Reviewed source and retried")
-        self.assertIsNotNone(inbox.claim(self.conn, at=T0 + timedelta(hours=20)))
+        self.assertIsNotNone(inbox.claim(self.conn, at=self.base + timedelta(hours=20)))
         entries = self.conn.execute(
             "SELECT occurrence FROM ti_attempt_log ORDER BY id").fetchall()
         self.assertIn(("MANUAL_REPLAY",), entries)
@@ -158,10 +160,10 @@ class DurableDatabaseTests(unittest.TestCase):
     def test_crash_during_fifth_lease_becomes_dead_not_stuck(self):
         inbox.commit_window(self.conn, T0, T0 + timedelta(hours=1), [REC_A], EMPTY_KEV)
         for i in range(inbox.MAX_ATTEMPTS):
-            event = inbox.claim(self.conn, at=T0 + timedelta(hours=2 + i),
+            event = inbox.claim(self.conn, at=self.base + timedelta(hours=2 + i),
                                 lease_seconds=10)
             self.assertIsNotNone(event)
-        self.assertIsNone(inbox.claim(self.conn, at=T0 + timedelta(hours=10)))
+        self.assertIsNone(inbox.claim(self.conn, at=self.base + timedelta(hours=10)))
         self.assertEqual(self.conn.execute(
             "SELECT status FROM ti_events").fetchone()[0], "DEAD")
 
