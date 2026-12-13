@@ -20,6 +20,18 @@ SECONDARY = ("ALLOC", "LEAK", "OVF", "DIV", "OTHER")
 
 LINE_WINDOW = 3
 
+# Eligibility. ESBMC replaces a library function it has no body for with an unconstrained result.
+# For a function that returns a pointer or writes memory through a pointer argument, that can create
+# counterexamples no real execution has. A program is eligible only if every bodiless function ESBMC
+# reports is on this list of functions that return no pointer and write no program memory.
+ALLOWED_BODILESS = frozenset({
+    "perror", "srand", "srandom", "sleep", "usleep", "close", "listen", "fork", "getpid", "getppid",
+    "clock", "sysconf", "unlink", "access", "socket", "bind", "connect", "send", "sendto", "write",
+    "open", "chmod", "chown", "chdir", "mkdir", "rmdir", "kill", "system", "setsockopt", "shutdown",
+    "alarm", "umask", "dup", "dup2", "execvp", "execlp", "execl", "execv", "execve", "isatty",
+    "fsync", "rename", "link", "symlink", "remove", "putchar", "puts", "fputs", "fputc", "fflush",
+})
+
 
 def bucket(name: str) -> int:
     return int(hashlib.sha256(name.encode()).hexdigest(), 16) % 100
@@ -73,6 +85,11 @@ def esbmc_category(text: str) -> str:
             or "dynamic object" in t or "invalid object" in t):
         return "PTR"
     return "OTHER"
+
+
+def eligible(oracle_record: dict) -> bool:
+    runs = [oracle_record["A"]] + ([oracle_record["B"]] if oracle_record.get("B") else [])
+    return all(set(r["bodiless"]) <= ALLOWED_BODILESS for r in runs)
 
 
 def numbered(source: str) -> str:

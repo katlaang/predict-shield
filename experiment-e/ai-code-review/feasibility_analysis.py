@@ -12,6 +12,8 @@ import json
 import os
 import statistics
 
+from common import eligible
+
 
 def jl(pattern):
     out = []
@@ -23,12 +25,15 @@ def jl(pattern):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", required=True)
+    ap.add_argument("--reviewer-glob", default="reviewer-[0-9]*.jsonl")
     a = ap.parse_args()
     O = jl(os.path.join(a.dir, "oracle-*.jsonl"))
     S = {r["name"]: r for r in jl(os.path.join(a.dir, "static-*.jsonl"))}
-    R = {r["name"]: r for r in jl(os.path.join(a.dir, "reviewer-*.jsonl"))}
+    R = {r["name"]: r for r in jl(os.path.join(a.dir, a.reviewer_glob))}
     rep = {"programs": len(O)}
     rep["labels"] = collections.Counter(o["label"] for o in O)
+    rep["labels_eligible"] = collections.Counter(o["label"] for o in O if eligible(o))
+    rep["eligible_share"] = round(sum(eligible(o) for o in O) / max(1, len(O)), 3)
     rep["status_A"] = collections.Counter(o["A"]["status"] for o in O)
     rep["status_B"] = collections.Counter(o["B"]["status"] for o in O if o["B"])
     rep["bodiless_top"] = collections.Counter(b for o in O for b in o["A"]["bodiless"]).most_common(40)
@@ -67,6 +72,10 @@ def main():
     rep["static_other_rules_top"] = {t: c.most_common(12) for t, c in unmapped.items()}
     rep["static_errors"] = collections.Counter(t for r in S.values() for t, v in r["tools"].items() if v.get("error"))
     rv = [r["reviewer"] for r in R.values()]
+    toks = [r.get("prompt_tokens") for r in rv if r.get("prompt_tokens")]
+    outs = [r.get("output_tokens") for r in rv if r.get("output_tokens")]
+    rep["reviewer_prompt_tokens"] = {"mean": round(statistics.mean(toks)), "min": min(toks), "max": max(toks)} if toks else None
+    rep["reviewer_output_tokens"] = {"mean": round(statistics.mean(outs)), "max": max(outs)} if outs else None
     rep["reviewer_n"] = len(rv)
     rep["reviewer_parsed"] = sum(r["parsed"] for r in rv)
     rep["reviewer_errors"] = [r["error"] for r in rv if r.get("error")][:5]

@@ -102,8 +102,9 @@ class Sampling(unittest.TestCase):
 
 
 def prog(label, a_lines, alloc=()):
-    return {"name": "x", "label": label, "A": {"violations": [{"line": l, "category": "BND"} for l in a_lines]},
-            "alloc_sites": list(alloc)}
+    return {"name": "x", "label": label,
+            "A": {"bodiless": [], "violations": [{"line": l, "category": "BND"} for l in a_lines]},
+            "B": None, "alloc_sites": list(alloc)}
 
 
 def st(**tools):
@@ -152,6 +153,42 @@ class Reviewer(unittest.TestCase):
     def test_fingerprint_is_stable(self):
         self.assertEqual(reviewer.prompt_fingerprint(), reviewer.prompt_fingerprint())
         self.assertEqual(len(reviewer.prompt_fingerprint()), 64)
+
+
+class Eligibility(unittest.TestCase):
+    def test_allowlist(self):
+        ok = {"A": {"bodiless": ["perror", "sleep"]}, "B": {"bodiless": ["close"]}}
+        bad = {"A": {"bodiless": ["perror"]}, "B": {"bodiless": ["readdir"]}}
+        self.assertTrue(common.eligible(ok))
+        self.assertFalse(common.eligible(bad))
+        self.assertFalse(common.eligible({"A": {"bodiless": ["gethostbyname"]}, "B": None}))
+
+    def test_ineligible_programs_are_not_scored(self):
+        o = {"f1": prog("FLAWED", [10])}
+        o["f1"]["A"]["bodiless"] = ["mmap"]
+        s = {"f1": st(cppcheck=[(10, "BND")])}
+        self.assertEqual(evaluate.tables(o, s, None, ["cppcheck"]), ([], []))
+
+
+class ReviewerVariants(unittest.TestCase):
+    def test_r1_fingerprint_unchanged_since_feasibility(self):
+        self.assertEqual(reviewer.prompt_fingerprint("R1"),
+                         "113f1e11deb5a762a35282097ecfc0ce1687114571a84df690dffa3e317ad4ae")
+        self.assertNotEqual(reviewer.prompt_fingerprint("R2"), reviewer.prompt_fingerprint("R1"))
+
+    def test_r2_extraction(self):
+        t = 'reasoning {"x": 1}\nFINDINGS: {"findings": [{"line": 9, "category": "invalid_pointer", "reason": "uaf"}]}'
+        f, ok = reviewer.parse_reply(reviewer.extract_final_json(t))
+        self.assertTrue(ok)
+        self.assertEqual(f[0]["category"], "PTR")
+        self.assertFalse(reviewer.parse_reply(reviewer.extract_final_json("no answer"))[1])
+
+    def test_reviewer_selection_ties_to_r1(self):
+        o = {"f1": prog("FLAWED", [10]), "s1": prog("SAFE", [])}
+        s = {"f1": st(), "s1": st()}
+        same = {"f1": {"reviewer": {"findings": [{"line": 10, "category": "BND"}], "parsed": True}},
+                "s1": {"reviewer": {"findings": [], "parsed": True}}}
+        self.assertEqual(evaluate.select_reviewer(o, s, same, same)[0], "R1")
 
 
 class StaticMapping(unittest.TestCase):

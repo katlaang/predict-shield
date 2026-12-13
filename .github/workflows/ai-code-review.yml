@@ -22,6 +22,8 @@ env:
   SEMGREP_VERSION: '1.189.0'
   FLAWFINDER_VERSION: '2.0.19'
   REVIEW_MODEL: 'qwen2.5-coder:7b'
+  REVIEW_MODEL_DIGEST: dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed87571486f4364
+  OLLAMA_IMAGE: ollama/ollama@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
   FEASIBILITY_SEED: 'feasibility-2026-12-13'
   FEASIBILITY_RUN_ID: '49129615894'
 
@@ -201,3 +203,101 @@ jobs:
           O=$(ls $A/oracle-*.jsonl | paste -sd,); S=$(ls $A/static-*.jsonl | paste -sd,); R=$(ls $A/reviewer-*.jsonl | paste -sd,)
           python evaluate.py describe --oracle "$O" --static "$S" --reviewer "$R" --out "$A/describe.json"
           cat $A/versions-0.txt $A/reviewer-env-*.json
+
+  feasibility-r2:
+    needs: [unit-tests, plan]
+    if: needs.plan.outputs.stage == 'feasibility-r2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'numpy==2.3.4' 'py7zr==1.0.0'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: feasibility-[0-9]*
+          merge-multiple: true
+          path: ${{ runner.temp }}/feas
+          run-id: ${{ env.FEASIBILITY_RUN_ID }}
+          github-token: ${{ github.token }}
+      - name: Dataset (FormAI-v2 without clones, pinned commit)
+        run: |
+          set -e
+          git clone -q --filter=blob:none --no-checkout https://github.com/FormAI-Dataset/FormAI-dataset "$RUNNER_TEMP/formai"
+          git -C "$RUNNER_TEMP/formai" checkout -q "$FORMAI_COMMIT" -- FormAI-v2-DATASET_without_clones.7z
+          echo "$FORMAI_7Z_SHA256  $RUNNER_TEMP/formai/FormAI-v2-DATASET_without_clones.7z" | sha256sum -c -
+          python -I -c "import py7zr,sys; py7zr.SevenZipFile(sys.argv[1]).extractall(sys.argv[2])" "$RUNNER_TEMP/formai/FormAI-v2-DATASET_without_clones.7z" "$RUNNER_TEMP/data"
+      - name: Labelled, eligible programs of the excluded bucket
+        working-directory: experiment-e/ai-code-review
+        run: |
+          python - "$RUNNER_TEMP/feas" "${{ matrix.shard }}" "$RUNNER_TEMP/shard.txt" <<'PY'
+          import glob, json, sys
+          from common import eligible
+          O = [json.loads(l) for f in sorted(glob.glob(sys.argv[1] + "/oracle-*.jsonl")) for l in open(f)]
+          names = sorted(o["name"] for o in O if o["label"] in ("FLAWED", "SAFE") and eligible(o))
+          print(len(names), "labelled eligible programs")
+          open(sys.argv[3], "w").write("\n".join(names[int(sys.argv[2])::8]) + "\n")
+          PY
+          wc -l < "$RUNNER_TEMP/shard.txt"
+      - name: Start pinned Ollama and verify the model digest
+        run: |
+          set -e
+          docker run --rm -d --name ollama -p 127.0.0.1:11434:11434 "$OLLAMA_IMAGE"
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:11434/api/version >/dev/null && break; sleep 2; done
+          docker exec ollama ollama pull "$REVIEW_MODEL"
+          python -c "import json,os,urllib.request; t=json.load(urllib.request.urlopen('http://127.0.0.1:11434/api/tags')); d=[m['digest'] for m in t['models'] if m['name']==os.environ['REVIEW_MODEL']]; print(d); assert d==[os.environ['REVIEW_MODEL_DIGEST']]"
+      - name: Reviewer R2
+        working-directory: experiment-e/ai-code-review
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          python reviewer.py --variant R2 --src-dir "$RUNNER_TEMP/data/DATASET-v2_without_clones" --names "$RUNNER_TEMP/shard.txt" \
+            --model "$REVIEW_MODEL" --out "$RUNNER_TEMP/out/reviewer-R2-${{ matrix.shard }}.jsonl"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feasibility-r2-${{ matrix.shard }}
+          path: ${{ runner.temp }}/out/
+
+  feasibility-r2-report:
+    needs: [plan, feasibility-r2]
+    if: always() && needs.plan.outputs.stage == 'feasibility-r2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'numpy==2.3.4'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: feasibility-[0-9]*
+          merge-multiple: true
+          path: ${{ runner.temp }}/all
+          run-id: ${{ env.FEASIBILITY_RUN_ID }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: feasibility-r2-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/all
+      - name: R1 and R2 on the excluded bucket (eligible, labelled programs)
+        working-directory: experiment-e/ai-code-review
+        run: |
+          A="$RUNNER_TEMP/all"
+          python feasibility_analysis.py --dir "$A" --reviewer-glob "reviewer-R2-*.jsonl"
+          O=$(ls $A/oracle-*.jsonl | paste -sd,); S=$(ls $A/static-*.jsonl | paste -sd,)
+          R1=$(ls $A/reviewer-[0-9]*.jsonl | paste -sd,); R2=$(ls $A/reviewer-R2-*.jsonl | paste -sd,)
+          echo "== R1"; python evaluate.py describe --oracle "$O" --static "$S" --reviewer "$R1" --out "$A/d1.json" | head -60
+          echo "== R2"; python evaluate.py describe --oracle "$O" --static "$S" --reviewer "$R2" --out "$A/d2.json" | head -60

@@ -7,7 +7,7 @@ A tool detects a site if it reports an in-scope finding (BND, NULL or PTR) withi
 A tool raises a false alarm on a SAFE program if it reports any in-scope finding outside neutral lines.
 
   python evaluate.py describe  --oracle O --static S --reviewer R --out OUT.json
-  python evaluate.py calibrate --oracle O --static S --reviewer R --out selection.json
+  python evaluate.py calibrate --oracle O --static S --reviewer-r1 R1 --reviewer-r2 R2 --out selection.json
   python evaluate.py test      --oracle O --static S --reviewer R --selection selection.json --out result.json
 """
 from __future__ import annotations
@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-from common import LINE_WINDOW, MEM, gen_model
+from common import LINE_WINDOW, MEM, eligible, gen_model
 
 STATIC = ("cppcheck", "gcc", "clang", "semgrep", "flawfinder")
 CANDIDATES = STATIC + ("static_union",)
@@ -77,7 +77,7 @@ def tables(oracle, static, review, configs, baseline=None):
     """Per-program arrays: FLAWED -> (sites, detected per config); SAFE -> flag per config."""
     flawed, safe = [], []
     for name, o in sorted(oracle.items()):
-        if name not in static or (review is not None and name not in review):
+        if not eligible(o) or name not in static or (review is not None and name not in review):
             continue
         s_lines, neutral = sites(o), neutral_lines(o)
         if o["label"] == "FLAWED":
@@ -122,7 +122,8 @@ def boot_diffs(flawed, safe, a, b, seed=BOOT_SEED, boot=BOOT):
 def describe(oracle, static, review):
     labels = {}
     for o in oracle.values():
-        labels[o["label"]] = labels.get(o["label"], 0) + 1
+        key = o["label"] + ("" if eligible(o) else "_ineligible")
+        labels[key] = labels.get(key, 0) + 1
     configs = list(CANDIDATES) + (["reviewer"] if review else [])
     flawed, safe = tables(oracle, static, review, configs)
     out = {"labels": labels, "flawed_scored": len(flawed), "safe_scored": len(safe),
@@ -154,12 +155,30 @@ def select_baseline(flawed, safe):
     return best, scores
 
 
+def select_reviewer(oracle, static, r1, r2):
+    """R1 or R2 by recall minus false-alarm rate on calibration; ties go to R1."""
+    out = {}
+    common_names = set(r1) & set(r2)
+    for v, rv in (("R1", r1), ("R2", r2)):
+        rv = {k: x for k, x in rv.items() if k in common_names}
+        flawed, safe = tables(oracle, static, rv, ["reviewer"])
+        rec, fa = point(flawed, safe, "reviewer")
+        out[v] = {"recall": round(rec, 4), "false_alarm": round(fa, 4), "score": rec - fa,
+                  "parse_rate": round(sum(x["reviewer"]["parsed"] for x in rv.values()) / max(1, len(rv)), 4)}
+    best = "R2" if round(out["R2"]["score"], 12) > round(out["R1"]["score"], 12) else "R1"
+    for v in out:
+        out[v]["score"] = round(out[v]["score"], 4)
+    return best, out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("mode", choices=["describe", "calibrate", "test"])
     ap.add_argument("--oracle", required=True)
     ap.add_argument("--static", required=True)
     ap.add_argument("--reviewer")
+    ap.add_argument("--reviewer-r1")
+    ap.add_argument("--reviewer-r2")
     ap.add_argument("--selection")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
@@ -171,14 +190,19 @@ def main():
     elif args.mode == "calibrate":
         flawed, safe = tables(oracle, static, None, CANDIDATES)
         best, scores = select_baseline(flawed, safe)
+        variant, vscores = select_reviewer(oracle, static, load_jsonl(args.reviewer_r1), load_jsonl(args.reviewer_r2))
         res = {"baseline": best, "recall_minus_false_alarm": {k: round(v, 4) for k, v in scores.items()},
+               "reviewer_variant": variant, "reviewer_scores": vscores,
                "flawed": len(flawed), "safe": len(safe), "sites": sum(r["n"] for r in flawed)}
     else:
         sel = json.loads(Path(args.selection).read_text())
         base = sel["baseline"]
+        variants = {x["reviewer"].get("variant", "R1") for x in review.values()}
+        if variants != {sel["reviewer_variant"]}:
+            raise SystemExit(f"reviewer outputs {variants} do not match the selected variant {sel['reviewer_variant']}")
         configs = [base, "reviewer", "reviewer_plus_baseline"]
         flawed, safe = tables(oracle, static, review, configs, baseline=base)
-        res = {"baseline": base, "flawed": len(flawed), "safe": len(safe),
+        res = {"baseline": base, "reviewer_variant": sel["reviewer_variant"], "flawed": len(flawed), "safe": len(safe),
                "sites": sum(r["n"] for r in flawed), "point": {}, "hypotheses": {}}
         for c in configs:
             rec, fa = point(flawed, safe, c)
