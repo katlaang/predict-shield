@@ -1,0 +1,120 @@
+name: Experiment B preregistered paired CRS vs frozen AI
+on:
+  push:
+    branches: [research/experiment-b-paired-comparison-20261130]
+    paths:
+      - 'experiment-b/inline-oracle-lab/paired_protocol_v1.md'
+      - 'experiment-b/inline-oracle-lab/lab/paired_campaign.py'
+      - 'experiment-b/inline-oracle-lab/lab/analyze_paired.py'
+      - 'experiment-b/inline-oracle-lab/tests/test_paired_protocol.py'
+      - '.github/workflows/experiment-b-paired-comparison.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paired-experiment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Preserve registered protocol and freeze hashes before test execution
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          mkdir -p artifacts/paired
+          sha256sum paired_protocol_v1.md > artifacts/paired/protocol.sha256
+          git rev-parse HEAD > artifacts/paired/experiment-commit.txt
+          git log -1 --format='%H %cI' -- paired_protocol_v1.md > artifacts/paired/registration-commit.txt
+          python -m unittest discover -s tests -v
+      - name: Pull exact app and WAF images and capture immutable OCI identities
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          set -euo pipefail
+          docker pull bkimminich/juice-shop:v19.2.1
+          docker pull owasp/modsecurity-crs:nginx
+          J="$(docker image inspect bkimminich/juice-shop:v19.2.1 --format '{{index .RepoDigests 0}}')"
+          C="$(docker image inspect owasp/modsecurity-crs:nginx --format '{{index .RepoDigests 0}}')"
+          case "$J" in bkimminich/juice-shop@sha256:*) ;; *) exit 1;; esac
+          case "$C" in owasp/modsecurity-crs@sha256:*) ;; *) exit 1;; esac
+          echo "JUICE_IMAGE=$J" >> "$GITHUB_ENV"
+          echo "CRS_IMAGE=$C" >> "$GITHUB_ENV"
+          J="$J" C="$C" python - <<'PY'
+          import json,os,pathlib
+          pathlib.Path("artifacts/paired/images.json").write_text(json.dumps({
+            "juice_digest":os.environ["J"],"crs_digest":os.environ["C"]},
+            sort_keys=True,indent=2)+"\n")
+          PY
+      - name: Execute four fresh application sessions, paired requests and oracle proofs
+        working-directory: experiment-b/inline-oracle-lab
+        env:
+          POLICY_MODE: observe
+          PS_PROFILE_APPROVAL_FILE: ''
+          PS_APPROVER_PUBLIC_KEY_HEX: ''
+          PS_EXPECTED_APP_DIGEST: ''
+        run: |
+          set -euo pipefail
+          touch artifacts/crs-control.json artifacts/crs-experimental.json
+          chmod 666 artifacts/crs-control.json artifacts/crs-experimental.json
+          for s in 0 1 2 3; do
+            echo "START REGISTERED FRESH SESSION $s"
+            mkdir -p "artifacts/paired/s$s"
+            if [ "$s" = 0 ]; then
+              docker compose -f compose.yml up -d --build --force-recreate
+            else
+              docker compose -f compose.yml up -d --force-recreate
+            fi
+            healthy=0
+            for i in $(seq 1 120); do
+              if curl -fsS http://127.0.0.1:18080/ -o /dev/null &&
+                 curl -fsS http://127.0.0.1:18081/__ps_health -o /dev/null &&
+                 curl -fsS http://127.0.0.1:19001/api/Challenges/ -o /dev/null &&
+                 curl -fsS http://127.0.0.1:19002/api/Challenges/ -o /dev/null; then
+                 healthy=1
+                 break
+              fi
+              sleep 2
+            done
+            test "$healthy" = 1
+            python -m lab.paired_campaign --session "$s"               --out "artifacts/paired/s$s" --images artifacts/paired/images.json               --protocol paired_protocol_v1.md
+            cp artifacts/crs-control.json "artifacts/paired/s$s/crs-control.json"
+            cp artifacts/crs-experimental.json "artifacts/paired/s$s/crs-experimental.json"
+            docker compose -f compose.yml logs --no-color > "artifacts/paired/s$s/docker-compose.log"
+            docker compose -f compose.yml down -v --remove-orphans
+            : > artifacts/crs-control.json
+            : > artifacts/crs-experimental.json
+            chmod 666 artifacts/crs-control.json artifacts/crs-experimental.json
+            echo "COMPLETE FRESH SESSION $s"
+          done
+      - name: Enforce registered completeness, ledger integrity and analyze paired outcomes
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          python -m lab.analyze_paired --root artifacts/paired --protocol paired_protocol_v1.md
+          python - <<'PY'
+          import json,pathlib
+          p=pathlib.Path("artifacts/paired/comparison-results.json")
+          r=json.loads(p.read_text())
+          assert r["paired_cases"]==64 and r["actual_http_requests"]==128
+          assert r["benign_requests"]==56 and r["negative_probes"]==4
+          assert r["attack_attempts"]==4 and len(r["sessions"])==4
+          assert all(x["records"]["records"]==32 for x in r["sessions"])
+          print("PROTOCOL COMPLETE",r["verified_successes"],
+                "oracle-verified attacks out of 4 attempted")
+          PY
+      - name: Always collect runner and container evidence
+        if: always()
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          mkdir -p artifacts/paired
+          docker compose -f compose.yml ps -a > artifacts/paired/final-containers.txt 2>&1 || true
+          docker compose -f compose.yml logs --no-color > artifacts/paired/final-compose.log 2>&1 || true
+          docker compose -f compose.yml down -v --remove-orphans || true
+      - name: Publish full research evidence whether pass or fail
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: experiment-b-pre-registered-paired-${{ github.run_id }}
+          path: experiment-b/inline-oracle-lab/artifacts/paired/
+          if-no-files-found: warn
+          retention-days: 90
