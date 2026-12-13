@@ -22,3 +22,14 @@ Issue #188 reports a CI provenance mismatch for `outcome_report.py`, `pilot.py`,
 ## Separation from other studies
 
 The completed Stage 6 study in `katlaang/port-testbed` (PR #8) is a *different repository and registered experiment*: its hybrid selected the evidence rule, with no demonstrated learned-selector benefit. The merged historical KEV forecasting work in PREDICT-SHIELD PR #208 is likewise distinct. Neither resolves the mechanism-v3.1 evidence integrity gap. CTX-1 prospective live attack detection must have its own immutable provenance gate and **must not** inherit an unverified statement that issue #188 has been reconciled.
+
+
+## Additional repository commit anchors inspected on 2026-12-13
+
+- [Original lock commit 0b17715](https://github.com/katlaang/predict-shield/commit/0b17715e115f27eec8d64726c5bac3df67c7a48d) includes `PREREGISTRATION.lock.json` and `DEVIATIONS.md`. Its lock-file contents record `locked_at=2026-11-21T06:21:13.073107+00:00` and omit `outcome_report.py`.
+- [Merge commit 4f154d3](https://github.com/katlaang/predict-shield/commit/4f154d399d7a3f88087d200be7299fd05b9b9016), described as PR #145, includes the lock, deviation record, `pilot.py`, `prereg_gate.py`, and `outcome_report.py`. The lock content at this merge commit matches the original lock content inspected at 0b17715. The deviation document at the merge reports a new combined hash `9422667f129b2da8d1d121387f2f8dc0a2b0f40777d6f4b7c635bf39243f973b`.
+- The presence of a deviation at a later Git commit is **not by itself proof** that the deviation preceded the first scored outcome. Commit ordering and authenticated CI checkout/run metadata are still required.
+
+### Reproducible audit program introduced on PR #235
+
+`tools/audit_mechanism_history.py` reads an investigator-supplied JSON manifest of `run_id` and full `checkout_sha`, compares the three implicated file contents at each Git checkout with the original locked SHA256 values, and writes a JSON report that **always** says `issue188_resolved=false`. The original locked manifest has no `outcome_report.py`, so its match status is null. Unit tests are in `tools/test_audit_mechanism_history.py`; the read-only CI check is `.github/workflows/mechanism-provenance-audit.yml`. No historical runs have yet been mapped or independently reconciled through this program.
