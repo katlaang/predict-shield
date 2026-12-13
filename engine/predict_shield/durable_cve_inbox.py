@@ -230,6 +230,20 @@ def claim(conn, *, at: datetime | None = None,
         raise ValueError("Lease time must be timezone-aware")
     token = uuid.uuid4()
     with conn.transaction():
+        # A worker can crash on its final allowed lease. Convert expired
+        # exhausted leases to retained DEAD records instead of stranding them.
+        exhausted = conn.execute(
+            "SELECT id FROM ti_events WHERE status='LEASED' "
+            "AND lease_until<=%s AND attempts >= %s "
+            "FOR UPDATE SKIP LOCKED", (now, MAX_ATTEMPTS)).fetchall()
+        for expired in exhausted:
+            conn.execute(
+                "UPDATE ti_events SET status='DEAD', lease_token=NULL, "
+                "lease_until=NULL, last_error='Last lease expired without acknowledgement' "
+                "WHERE id=%s", (expired[0],))
+            conn.execute(
+                "INSERT INTO ti_attempt_log(event_id,occurrence,detail) "
+                "VALUES(%s,'LEASE_EXHAUSTED','Final lease expired')", (expired[0],))
         row = conn.execute(
             "SELECT id FROM ti_events WHERE "
             "((status='PENDING' AND next_attempt_at<=%s) "
