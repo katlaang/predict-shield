@@ -12,7 +12,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from .event_cve_intelligence import CVE_ID, canonical, sha256
 from .vulnerability_response import (
@@ -77,8 +77,9 @@ def verify_applicability(proof: dict, registry: dict[str, str], *,
         raise ValueError("Applicability proof is not bound to this exact source and asset")
     observed = _datetime(body["observed_at"])
     expires = _datetime(body["expires_at"])
-    if observed > now or expires <= now or expires <= observed or now - observed > (
-            expires - observed):
+    if (observed > now or expires <= now or expires <= observed or
+            expires - observed > timedelta(hours=24) or
+            now - observed > timedelta(hours=24)):
         raise ValueError("Applicability evidence expired or from the future")
     signature = proof["signature"]
     if not isinstance(signature, str) or not re.fullmatch(r"[0-9a-f]{128}", signature):
