@@ -142,7 +142,7 @@ def load_assets(payload: dict) -> list[dict]:
     return out
 
 
-def assess(records: list[dict], kev: set[str], assets: list[dict], *, scorer=None,
+def assess(records: list[dict], kev: set[str], assets: list[dict], *,
            observed_at: datetime | None = None) -> dict:
     from .vulnerability_response import Finding, decide
     now = observed_at or datetime.now(timezone.utc)
@@ -153,11 +153,7 @@ def assess(records: list[dict], kev: set[str], assets: list[dict], *, scorer=Non
         cve = record["id"]
         if record.get("vulnStatus") in ("Rejected", "REJECTED"):
             continue
-        rank, freeze = None, None
-        if scorer is not None:
-            # This scorer expects CVE JSON 5 rather than NVD 2.0 wrappers.
-            # Never silently apply it to incompatible input.
-            freeze = getattr(scorer, "freeze_sha256", None)
+        rank = None
         matches = [a for a in assets if cve in a.get("confirmed_affected_cves", [])]
         if not matches:
             findings.append({"cve": cve, "asset_id": None, "applicability": "UNKNOWN",
@@ -166,13 +162,8 @@ def assess(records: list[dict], kev: set[str], assets: list[dict], *, scorer=Non
                              "reason": "No independently attested affected asset; not evidence of safety"})
             continue
         for a in matches:
-            # Rank must be explicitly sourced from a compatible, frozen CVE-JSON-5
-            # record in a separate enrichment step. Absence means UNKNOWN.
-            rank_map = a.get("frozen_exploit_rank_by_cve", {})
-            if isinstance(rank_map, dict):
-                v = rank_map.get(cve)
-                if type(v) in (int, float) and 0 <= v <= 1:
-                    rank = float(v)
+            # NVD records cannot be fed into the frozen CVE JSON 5 ranker.
+            # Never accept unverified caller-provided rank as authority.
             route = a.get("route")
             essential = a.get("essential_route", False)
             if route is not None and not isinstance(route, str):
