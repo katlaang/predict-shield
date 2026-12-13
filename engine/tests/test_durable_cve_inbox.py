@@ -141,6 +141,39 @@ class DurableDatabaseTests(unittest.TestCase):
         self.assertEqual(self.conn.execute(
             "SELECT status FROM ti_events WHERE id=%s", (first["id"],)).fetchone()[0], "DONE")
 
+    def test_result_and_ack_rollback_together_on_commit_failure(self):
+        inbox.commit_window(self.conn, T0, T0 + timedelta(hours=1), [REC_A], EMPTY_KEV)
+        event = inbox.claim(self.conn, at=self.base, lease_seconds=3600)
+
+        class BrokenAfterInsert:
+            def __init__(self, conn):
+                self.conn = conn
+            def transaction(self):
+                return self.conn.transaction()
+            def execute(self, statement, params=()):
+                if statement.startswith("UPDATE ti_events SET status='DONE'"):
+                    raise OSError("Simulated crash after report insert, before DONE")
+                return self.conn.execute(statement, params)
+
+        with self.assertRaises(OSError):
+            inbox.complete(BrokenAfterInsert(self.conn), event, {"review": True},
+                           at=self.base + timedelta(seconds=1))
+        self.assertEqual(self.count("ti_assessments"), 0)
+        self.assertEqual(self.conn.execute(
+            "SELECT status FROM ti_events WHERE id=%s", (event["id"],)).fetchone()[0],
+            "LEASED")
+        inbox.complete(self.conn, event, {"review": True},
+                       at=self.base + timedelta(seconds=2))
+        self.assertEqual(self.count("ti_assessments"), 1)
+
+    def test_concurrent_workers_do_not_receive_same_event(self):
+        inbox.commit_window(self.conn, T0, T0 + timedelta(hours=1), [REC_A], EMPTY_KEV)
+        first = inbox.claim(self.conn, at=self.base, lease_seconds=60)
+        with inbox.connect(DSN) as other:
+            second = inbox.claim(other, at=self.base, lease_seconds=60)
+        self.assertIsNotNone(first)
+        self.assertIsNone(second)
+
     def test_worker_exception_retained_and_manual_replay_audited(self):
         inbox.commit_window(self.conn, T0, T0 + timedelta(hours=1), [REC_A], EMPTY_KEV)
         for i in range(inbox.MAX_ATTEMPTS):
