@@ -84,7 +84,8 @@ The measure is recall of positive user-days. The paired cluster bootstrap resamp
 
 - **Features:** run 49163025150 read 508,854,307 authentication events (days 1 to 30); the streamed file matched the official SHA-256. It wrote 301,462 user-day rows. The features file SHA-256 is recorded in `FEATURES_SHA256.txt`.
 - **Development check:** run 49164494033 fitted on days 3 to 9 (70,990 user-days) and evaluated days 10 to 12 (21,095 user-days). That window holds one positive user-day (15 events), and it matched an eligible feature row. At K = 10, M0 and M3 flagged it; M1 and M2 did not. One positive cannot compare methods. The check shows the pipeline runs end to end.
-- **No bug was found, and no method, feature or parameter was changed.** The protocol and code are locked as they stood before the development check.
+- **No bug was found, and no method, feature or parameter was changed.** The protocol and code are locked as they stood before the development check (first lock `935d6cc1…`).
+- **Amendment, 13 December 2026: void score run 49164902674.** The score job failed at its file-integrity step before downloading the red-team labels. The features run had recorded the runner's absolute path in `features.sha256`, so `sha256sum -c` could not find the downloaded copy. No test label was read and no method was evaluated. The only change is that step of `.github/workflows/lanl-study.yml`, which now checks the downloaded file directly against `FEATURES_SHA256.txt`. Methods, features, parameters, windows and hypotheses are unchanged. The lock is re-created over the same file list, and the void run is kept on record.
 
 ## Required evaluation gates
 
