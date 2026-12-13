@@ -43,16 +43,42 @@ Day = floor((time - 1) / 86400) + 1. The same run counted red-team events per da
 
 The red-team events are bursty: day 9 has 273 and day 13 has 209. They form a few campaigns, not independent cases. Uncertainty is therefore estimated by a cluster bootstrap over red-team source user and source computer, and results are also reported day by day. These boundaries are fixed now, from the per-day totals above, and are not moved after any model is run.
 
-## Candidate primary methods and fair baselines
+## Unit, budget and methods (fixed before any feature was computed)
 
-1. Frozen request-only IsolationForest using auth type, logon type, direction, status and event-time hour, with deterministic preprocessing, sample and seed.
-2. Frozen contextual IsolationForest using the same event features plus strictly prior historical user-destination, user-source, host-host and account-session aggregates. Only data observable before each event is permitted; never the future, red-team membership or oracle result.
-3. Strong deterministic contextual-history detector using first-seen host/account edges, rarity, and prior failures with matched information. This must be competitive, not merely a trivial novelty rule.
-4. Context-feature ablations, separately documented.
+**Unit.** A user-day: one de-identified person account (`U` followed by digits) on one day. Computer accounts, ANONYMOUS LOGON and built-in service accounts are not scored. A user-day is positive if the red-team file lists that user on that day. Positives with no eligible authentication that day count as misses for every method and are reported.
 
-Select one allowable alert count per 10,000 unlabeled calibration observations in advance. Fit each model threshold only on calibration, with fixed tie-breaking and abstention handling. Never choose cutoffs from holdout outcomes. Report raw labeled-event coverage and actual unlabeled alert counts at every stage, including failures and unknowns.
+**Alert budget.** Each method flags its top K user-days per day. The primary budget is K = 10, which is ten accounts for an analyst to review per day. Secondary budgets are K = 1, 5, 25 and 50. Ties are broken by a fixed hash of day and user. Because the budget is fixed per day, no threshold is fitted and days 10 to 12 need no calibration step.
 
-Primary paired effect: recall of matched documented red-team authentication events, contextual AI minus strongest frozen deterministic contextual baseline, conditional on meeting the locked unlabeled-alert budget. Include request-only AI comparator. Use group-aware uncertainty over relevant user/source/destination groups and report day-wise results. Do not treat billions of requests or repeated events as independent trials. A red-team authentication label is not automatically proof of a successful attack or improved protection.
+**Features** (`lanl_features.py`, one streaming pass, no labels; each event uses only earlier events):
+- **Volume:** events, failures, distinct destinations, distinct sources, authentication types, logon types, share of events in hours 0 to 5.
+- **Novelty:** (user, destination), (user, source) and (source, destination) edges never seen before.
+- **Request rarity:** negative log frequency of the (auth type, logon type, orientation, outcome) combination among all earlier eligible events.
+- **Own history:** days the user was active before, and today's distinct destinations relative to the user's past daily mean.
+
+**Methods** (`lanl_eval.py`):
+
+| Method | What it is |
+|---|---|
+| M0 rule | New (user, destination) edges that day; ties by new (source, destination), then new (user, source) |
+| M1 request-only | The day's highest request rarity |
+| M2 volume ML | Isolation Forest on volume features only |
+| M3 contextual ML | Isolation Forest on volume, novelty, request rarity and own-history features |
+
+Both Isolation Forests use 300 trees, 256 samples per tree, `random_state` 20261213, and log1p-transformed counts. They are unsupervised and never see a label.
+
+**Fitting windows.** Days 1 and 2 only build history. The development check fits on days 3 to 9 and evaluates days 10 to 12, reading no label after day 12. The scored test fits on days 3 to 12 and evaluates days 13 to 30.
+
+## Hypotheses (test days 13 to 30, scored once, K = 10)
+
+The measure is recall of positive user-days. The paired cluster bootstrap resamples red-team users, with 10,000 resamples and seed 2026121302. A hypothesis is supported if the one-sided 95% lower bound of the difference is above 0.
+
+- **H1 (primary):** M3 contextual ML beats M0, the rule.
+- **H2:** M3 beats M2. Context adds value within ML.
+- **H3:** M3 beats M1, request-only.
+
+**Reported regardless:** event-level recall (the share of red-team events whose user-day was flagged), every secondary budget, results day by day, the share of alerts that land on labelled red-team user-days, and unmatched positives. Unlabelled user-days are not verified benign, so no false-positive rate or precision is claimed.
+
+**Changes after the development check.** Only a fix for a demonstrated bug may be made, and it is recorded here as a dated amendment before the lock. The test window's labels are read only by the `score` stage, after `lanl_lock.py verify` passes.
 
 ## Required evaluation gates
 
