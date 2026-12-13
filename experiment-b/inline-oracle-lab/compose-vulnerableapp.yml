@@ -1,0 +1,64 @@
+name: predict-shield-vulnapp-heldout
+services:
+  app_control:
+    image: ${VULNAPP_IMAGE:?Use full immutable digest}
+    environment:
+      SPRING_PROFILES_ACTIVE: unsafe
+    ports: ["127.0.0.1:19001:9090"]
+    networks: [lab]
+  app_experimental:
+    image: ${VULNAPP_IMAGE:?Use full immutable digest}
+    environment:
+      SPRING_PROFILES_ACTIVE: unsafe
+    ports: ["127.0.0.1:19002:9090"]
+    networks: [lab]
+  crs_control:
+    image: ${CRS_IMAGE:?Use immutable digest}
+    depends_on: [app_control]
+    environment:
+      BACKEND: http://app_control:9090
+      PORT: "8080"
+      MODSEC_RULE_ENGINE: "On"
+      MODSEC_AUDIT_ENGINE: "On"
+      MODSEC_AUDIT_LOG: /var/log/modsec_audit.log
+      MODSEC_AUDIT_LOG_FORMAT: JSON
+      MODSEC_AUDIT_LOG_TYPE: Serial
+      MODSEC_AUDIT_LOG_PARTS: ABIJDEFHZ
+      BLOCKING_PARANOIA: "1"
+      DETECTION_PARANOIA: "1"
+      ANOMALY_INBOUND: "5"
+    volumes: ["./artifacts/crs-control.json:/var/log/modsec_audit.log"]
+    ports: ["127.0.0.1:18080:8080"]
+    networks: [lab]
+  crs_experimental:
+    image: ${CRS_IMAGE:?Use immutable digest}
+    depends_on: [app_experimental]
+    environment:
+      BACKEND: http://app_experimental:9090
+      PORT: "8080"
+      MODSEC_RULE_ENGINE: "DetectionOnly"
+      MODSEC_AUDIT_ENGINE: "On"
+      MODSEC_AUDIT_LOG: /var/log/modsec_audit.log
+      MODSEC_AUDIT_LOG_FORMAT: JSON
+      MODSEC_AUDIT_LOG_TYPE: Serial
+      MODSEC_AUDIT_LOG_PARTS: ABIJDEFHZ
+      BLOCKING_PARANOIA: "1"
+      DETECTION_PARANOIA: "1"
+      ANOMALY_INBOUND: "5"
+    volumes: ["./artifacts/crs-experimental.json:/var/log/modsec_audit.log"]
+    networks: [lab]
+  experimental_gateway:
+    build:
+      context: ../..
+      dockerfile: experiment-b/inline-oracle-lab/Dockerfile.gateway
+    depends_on: [crs_experimental]
+    volumes: ["../..:/workspace:ro"]
+    environment:
+      UPSTREAM_HOST: crs_experimental
+      UPSTREAM_PORT: "8080"
+      POLICY_MODE: observe
+    ports: ["127.0.0.1:18081:8081"]
+    networks: [lab]
+networks:
+  lab:
+    driver: bridge
