@@ -1,0 +1,59 @@
+name: Real npm package and OSV applicability pilot
+
+on:
+  pull_request:
+    paths:
+      - 'engine/predict_shield/npm_osv_applicability.py'
+      - 'engine/tests/test_npm_osv_applicability.py'
+      - '.github/workflows/npm-osv-applicability.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  read-only-real-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PYTHONPATH: engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Offline contracts before external access
+        run: python -m unittest engine.tests.test_npm_osv_applicability -v
+      - name: Install known historical package in isolated disposable project
+        run: |
+          mkdir -p "$RUNNER_TEMP/npm-lab"
+          printf '{"name":"predict-shield-npm-lab","version":"1.0.0","private":true}\n' > "$RUNNER_TEMP/npm-lab/package.json"
+          cd "$RUNNER_TEMP/npm-lab"
+          npm install --ignore-scripts --no-audit --no-fund --save-exact lodash@4.17.18
+      - name: Independently query official OSV for exact installed version
+        run: |
+          python -m predict_shield.npm_osv_applicability \
+            --project-root "$RUNNER_TEMP/npm-lab" --package lodash \
+            --cve CVE-2020-8203 --asset-id fictional-npm-workspace \
+            --output npm-osv-evidence.json
+          python - npm-osv-evidence.json <<'PY'
+          import json, sys
+          report = json.load(open(sys.argv[1]))
+          assert report["package"] == "lodash"
+          assert report["installed_version"] == "4.17.18"
+          assert report["status"] == "PACKAGE_VERSION_LISTED_FOR_CVE"
+          assert report["asset_vulnerability_independently_confirmed"] is False
+          assert report["action_executed"] is False
+          assert report["exploitable_in_application"] == "UNKNOWN"
+          print("PASS: real installed version and OSV match; exploitation NOT claimed")
+          PY
+      - name: Retain source hashes and conservative report for reviewers
+        uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: npm-osv-asset-correlation
+          path: npm-osv-evidence.json
+          retention-days: 60
