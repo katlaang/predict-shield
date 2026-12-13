@@ -26,6 +26,28 @@ jobs:
         env:
           PYTHONPATH: tools
         run: python -m unittest tools/test_audit_mechanism_history.py -v
+      - name: Compare independently confirmed scored checkout to original locked file hashes
+        run: |
+          python tools/audit_mechanism_history.py \
+            --repo . \
+            --runs docs/evidence/mechanism-v31-confirmed-run-manifest.json \
+            --lock-ref 0b17715e115f27eec8d64726c5bac3df67c7a48d \
+            --output "$RUNNER_TEMP/mechanism-history-audit.json"
+          python - "$RUNNER_TEMP/mechanism-history-audit.json" <<'PY'
+          import json, sys
+          r=json.load(open(sys.argv[1]))
+          assert r["runs_supplied"] == 1
+          assert r["issue188_resolved"] is False
+          assert r["runs"][0]["checkout_sha_supplied"] == "4f154d399d7a3f88087d200be7299fd05b9b9016"
+          assert r["runs"][0]["matches_original_lock"]["outcome_report.py"] is None
+          print("PASS: historical source bytes reported without false provenance closure")
+          PY
+      - name: Archive retrospective comparison (not a registration)
+        uses: actions/upload-artifact@v4
+        with:
+          name: issue188-retrospective-source-comparison
+          path: ${{ runner.temp }}/mechanism-history-audit.json
+          retention-days: 90
       - name: Verify original source files remain in repository
         run: |
           test -f experiment-b/mechanism-lab/PREREGISTRATION.lock.json
