@@ -1,0 +1,37 @@
+name: LANL mirror versus official hashes, and per-day counts (unscored)
+
+# Ran on 13 December 2026 as run 49160111293 (all five files matched). Manual only from now on,
+# so later pushes to this PR do not re-download 10 GB.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  MIRROR: https://huggingface.co/datasets/Taqui/lanl-cyber-datasets/resolve/main/lanl-2015
+
+jobs:
+  hash:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        file: [auth.txt.gz, dns.txt.gz, flows.txt.gz, proc.txt.gz, redteam.txt.gz]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stream the mirror copy, hash it, and count events per day without storing it
+        env:
+          F: ${{ matrix.file }}
+        run: |
+          set -o pipefail
+          want=$(awk -v f="$F" '$2==f{print $1}' experiment-b/public-data/OFFICIAL_LANL_SHA256.txt)
+          mkfifo /tmp/p
+          ( gunzip -c < /tmp/p | awk -F, '{d=int(($1-1)/86400)+1; c[d]++} END{for(k in c) print k, c[k]}' | sort -n > /tmp/days.txt ) &
+          got=$(curl -fsSL --retry 5 "$MIRROR/$F" | tee /tmp/p | sha256sum | cut -d' ' -f1)
+          wait
+          echo "file=$F official=$want mirror=$got"
+          echo "events per day (day = floor((time-1)/86400)+1):"; cat /tmp/days.txt
+          echo "total events: $(awk '{s+=$2} END{print s}' /tmp/days.txt)"
+          [ "$got" = "$want" ] && echo "MATCH: mirror is byte-identical to the official LANL file" || { echo "MISMATCH"; exit 1; }

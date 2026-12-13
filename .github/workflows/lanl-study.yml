@@ -1,0 +1,132 @@
+name: LANL contextual detection study
+
+on:
+  pull_request:
+    paths:
+      - 'experiment-b/public-data/**'
+      - '.github/workflows/lanl-study.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  MIRROR: https://huggingface.co/datasets/Taqui/lanl-cyber-datasets/resolve/main/lanl-2015
+  PY_DEPS: "numpy==2.3.4 pandas==2.3.3 scikit-learn==1.7.2"
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      stage: ${{ steps.s.outputs.stage }}
+      features_run: ${{ steps.s.outputs.features_run }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        working-directory: experiment-b/public-data
+        run: |
+          echo "stage=$(tr -d '[:space:]' < LANL_STAGE)" >> "$GITHUB_OUTPUT"
+          echo "features_run=$(python3 -c 'import json; print(json.load(open("LANL_RUNS.json"))["features"])')" >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+  unit-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install $PY_DEPS
+      - working-directory: experiment-b/public-data
+        run: python -m unittest test_lanl_study -v
+
+  features:
+    needs: [plan, unit-tests]
+    if: needs.plan.outputs.stage == 'features'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Stream auth.txt.gz once; hash the whole file; extract user-day features for days 1 to 30 (no labels)
+        working-directory: experiment-b/public-data
+        run: |
+          set -e
+          want=$(awk '$2=="auth.txt.gz"{print $1}' OFFICIAL_LANL_SHA256.txt)
+          curl -fsSL --retry 5 "$MIRROR/auth.txt.gz" | tee >(sha256sum | cut -d' ' -f1 > "$RUNNER_TEMP/auth.sha") \
+            | { gunzip -c | python lanl_features.py --out "$RUNNER_TEMP/features.csv" || true; cat > /dev/null; }
+          sleep 5
+          got=$(cat "$RUNNER_TEMP/auth.sha"); echo "auth official=$want streamed=$got"
+          [ "$got" = "$want" ]
+          wc -l "$RUNNER_TEMP/features.csv"
+          tail -1 "$RUNNER_TEMP/features.csv" | cut -d, -f1 | grep -qx 30
+          sha256sum "$RUNNER_TEMP/features.csv" | tee "$RUNNER_TEMP/features.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lanl-features
+          path: |
+            ${{ runner.temp }}/features.csv
+            ${{ runner.temp }}/features.sha256
+          retention-days: 90
+
+  dev:
+    needs: [plan, unit-tests]
+    if: needs.plan.outputs.stage == 'dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install $PY_DEPS
+      - uses: actions/download-artifact@v4
+        with:
+          name: lanl-features
+          path: ${{ runner.temp }}/f
+          run-id: ${{ needs.plan.outputs.features_run }}
+          github-token: ${{ github.token }}
+      - name: Development check (fit days 3 to 9, evaluate days 10 to 12; no labels after day 12 are read)
+        working-directory: experiment-b/public-data
+        run: |
+          set -e
+          cat "$RUNNER_TEMP/f/features.sha256"
+          curl -fsSL "$MIRROR/redteam.txt.gz" -o "$RUNNER_TEMP/redteam.txt.gz"
+          echo "$(awk '$2=="redteam.txt.gz"{print $1}' OFFICIAL_LANL_SHA256.txt)  $RUNNER_TEMP/redteam.txt.gz" | sha256sum -c -
+          python lanl_eval.py dev --features "$RUNNER_TEMP/f/features.csv" --redteam "$RUNNER_TEMP/redteam.txt.gz" --out "$RUNNER_TEMP/dev.json"
+
+  score:
+    needs: [plan, unit-tests]
+    if: needs.plan.outputs.stage == 'score'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Registration lock
+        run: python experiment-b/public-data/lanl_lock.py verify
+      - run: pip install $PY_DEPS
+      - uses: actions/download-artifact@v4
+        with:
+          name: lanl-features
+          path: ${{ runner.temp }}/f
+          run-id: ${{ needs.plan.outputs.features_run }}
+          github-token: ${{ github.token }}
+      - name: Single scored test (fit days 3 to 12, evaluate days 13 to 30)
+        working-directory: experiment-b/public-data
+        run: |
+          set -e
+          [ "$(cut -d' ' -f1 "$RUNNER_TEMP/f/features.sha256")" = "$(cut -d' ' -f1 FEATURES_SHA256.txt)" ]
+          echo "$(cut -d' ' -f1 FEATURES_SHA256.txt)  $RUNNER_TEMP/f/features.csv" | sha256sum -c -
+          curl -fsSL "$MIRROR/redteam.txt.gz" -o "$RUNNER_TEMP/redteam.txt.gz"
+          echo "$(awk '$2=="redteam.txt.gz"{print $1}' OFFICIAL_LANL_SHA256.txt)  $RUNNER_TEMP/redteam.txt.gz" | sha256sum -c -
+          python lanl_eval.py test --features "$RUNNER_TEMP/f/features.csv" --redteam "$RUNNER_TEMP/redteam.txt.gz" --out "$RUNNER_TEMP/result.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lanl-test-result
+          path: ${{ runner.temp }}/result.json
+          retention-days: 90

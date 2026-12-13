@@ -1,0 +1,43 @@
+name: LANL public data integrity preflight (unscored)
+
+on:
+  pull_request:
+    paths:
+      - 'experiment-b/public-data/**'
+      - '.github/workflows/lanl-data-provenance-preflight.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lanl-unscored-source-preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify pinned public red-team archive and four-column schema
+        run: |
+          python experiment-b/public-data/lanl_preflight.py --output lanl-source-feasibility.json
+      - name: Refuse accidental model or outcome claims
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open('lanl-source-feasibility.json'))
+          assert r['phase']=='DATA_SOURCE_PREFLIGHT_ONLY'
+          assert r['auth_log_downloaded'] is False
+          assert r['model_trained'] is False
+          assert r['attack_detection_scored'] is False
+          assert r['heldout_outcomes_inspected'] is False
+          assert 'NOT adjudicated benign' in r['label_limitation']
+          print('SOURCE PREFLIGHT ONLY: no AI detection finding')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: lanl-source-feasibility
+          path: lanl-source-feasibility.json
+          retention-days: 90
