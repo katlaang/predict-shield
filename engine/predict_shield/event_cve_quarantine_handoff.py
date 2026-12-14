@@ -4,22 +4,33 @@ No model text controls rendered configuration. A separate *registered* reviewer
 must sign the exact report/asset/CVE/evidence linkage before an approval-tier
 change can even be proposed. A SECOND signed change approval is still required
 by change_execution.apply_change before any non-dry-run action. Cryptographic
-attestation proves signer identity and bytes, not that the assessment is true.
+attestation proves signer identity and bytes; whether the assessment is true
+depends on the reviewer's evidence.
+
+dispatch() recomputes the change from the signed case under a per-target
+lock and accepts verification only from a registered, signing verification
+service (issue #245).
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import re
+import secrets
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from .event_cve_intelligence import CVE_ID, canonical, sha256
 from .vulnerability_response import (
     Finding, QUARANTINE, decide, quarantine_plan,
     quarantined_paths, render_nginx_quarantine,
 )
-from .change_execution import ChangeSpec, RegisteredTarget, AuditLog, apply_change
+from .assessment import Outcome
+from .change_execution import (
+    ChangeSpec, RegisteredTarget, AuditLog, Verification, apply_change,
+)
 
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
@@ -109,6 +120,9 @@ def sign_lab_applicability(*, private_key, issuer_id: str, asset: dict, cve: str
 
 @dataclass(frozen=True)
 class PreparedChange:
+    """A preview of the change a case would produce. It carries no authority:
+    dispatch() recomputes every field from the signed inputs and refuses
+    when this preview differs from the recomputation."""
     plan: dict
     spec: ChangeSpec
     upstream_sha256: str
@@ -172,18 +186,265 @@ def prepare(*, report: dict, asset: dict, cve: str,
         hashlib.sha256(current_include.encode('utf-8')).hexdigest())
 
 
-def dispatch(prepared: PreparedChange, *, target: RegisteredTarget,
-             adapter, verify, audit_log: AuditLog, approval: dict | None = None,
-             dry_run: bool = True, now: datetime | None = None) -> dict:
-    """Delegate to the EXISTING signed-approval executor; dry-run default."""
-    if not isinstance(prepared, PreparedChange):
-        raise ValueError("Only a prepared case can dispatch")
-    # A newly added protective rule must not be erased by an older plan.
-    # This is optimistic concurrency, not a substitute for a target lock.
-    observed = hashlib.sha256(adapter.read().encode("utf-8")).hexdigest()
-    if observed != prepared.current_include_sha256:
-        raise ValueError("Target changed after preparation; re-collect evidence and replan")
-    return apply_change(plan=prepared.plan, spec=prepared.spec,
-                        target=target, adapter=adapter, verify=verify,
-                        audit_log=audit_log, approval=approval, dry_run=dry_run,
-                        now=now)
+# ------------------------------------------------------------ trust boundary
+#
+# Issue #245. dispatch() used to trust a caller-built PreparedChange and a
+# caller-supplied verifier callback. It now:
+#   1. takes the signed case inputs and recomputes the plan, the change and
+#      the applicability check itself, under a target lock, and executes only
+#      the recomputation;
+#   2. accepts APPLIED_VERIFIED only from an attestation signed by a
+#      registered verification service, bound to this change and to a fresh
+#      per-dispatch challenge;
+#   3. serializes read, check, write, reload, verification and rollback per
+#      target across processes;
+#   4. requires reviewer, approver and verifier identities and keys to be
+#      pairwise distinct;
+#   5. writes every signed artifact (applicability proof, approval,
+#      verification attestation) and every refusal to the audit log.
+#
+# Limits that remain: an in-process caller with code-level access can still
+# replace this module or the registries it is given. The TrustRegistry must
+# come from deployment configuration the caller cannot edit. The lock
+# coordinates cooperating writers only; a process that writes the include
+# without taking the lock is outside this guarantee.
+
+
+class HandoffRefused(ValueError):
+    """Dispatch refused before any change; the refusal is in the audit log."""
+
+
+@dataclass(frozen=True)
+class TrustRegistry:
+    """Operator deployment configuration. Never built from a case, a report
+    or model output. Keys are raw Ed25519 public keys as 64 hex characters."""
+    reviewer_keys: dict
+    verifier_keys: dict
+
+    def validate(self, target: RegisteredTarget) -> None:
+        roles = {"reviewer": self.reviewer_keys, "verifier": self.verifier_keys,
+                 "approver": dict(target.approver_keys)}
+        for role, keys in roles.items():
+            if not isinstance(keys, dict) or not keys:
+                raise ValueError(f"No registered {role} keys")
+            for ident, key in keys.items():
+                if not isinstance(ident, str) or not ident or not isinstance(
+                        key, str) or not HEX64.fullmatch(key):
+                    raise ValueError(f"Malformed registered {role} key")
+        names = list(roles)
+        for i, a in enumerate(names):
+            for b in names[i + 1:]:
+                if set(roles[a]) & set(roles[b]):
+                    raise ValueError(f"The same identity is registered as {a} and {b}")
+                if set(roles[a].values()) & set(roles[b].values()):
+                    raise ValueError(f"The same key is registered as {a} and {b}")
+
+
+@dataclass(frozen=True)
+class HandoffCase:
+    """The signed inputs of one case, held as canonical JSON so the values
+    dispatch() verifies cannot be mutated by another thread mid-dispatch."""
+    report_json: bytes
+    asset_json: bytes
+    proof_json: bytes
+    cve: str
+    case_id: str
+    target_id: str
+    change_id: str
+
+    @classmethod
+    def of(cls, *, report: dict, asset: dict, proof: dict, cve: str,
+           case_id: str, target_id: str, change_id: str) -> "HandoffCase":
+        return cls(canonical(report), canonical(asset), canonical(proof),
+                   cve, case_id, target_id, change_id)
+
+    def inputs(self) -> dict:
+        return {"report": json.loads(self.report_json),
+                "asset": json.loads(self.asset_json),
+                "proof": json.loads(self.proof_json),
+                "cve": self.cve, "case_id": self.case_id,
+                "target_id": self.target_id, "change_id": self.change_id}
+
+
+def prepare_case(case: HandoffCase, trust: TrustRegistry, *,
+                 current_include: str, now: datetime | None = None) -> PreparedChange:
+    return prepare(**case.inputs(), reviewer_keys=dict(trust.reviewer_keys),
+                   current_include=current_include, now=now)
+
+
+class TargetLock:
+    """Exclusive per-target lock across processes (POSIX flock). Held from
+    the first read of the target through verification and any rollback."""
+
+    def __init__(self, lock_dir, target_id: str, timeout: float = 30.0):
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", target_id or ""):
+            raise ValueError("Target id cannot name a lock file")
+        self.path = Path(lock_dir) / (target_id + ".lock")
+        self.timeout = timeout
+        self._handle = None
+
+    def __enter__(self):
+        import fcntl
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        handle = open(self.path, "a+")
+        deadline = time.monotonic() + self.timeout
+        while True:
+            try:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    handle.close()
+                    raise TimeoutError("Target is locked by another change") from None
+                time.sleep(0.02)
+        self._handle = handle
+        return self
+
+    def __exit__(self, *exc):
+        import fcntl
+        fcntl.flock(self._handle.fileno(), fcntl.LOCK_UN)
+        self._handle.close()
+        self._handle = None
+        return False
+
+
+VERIFICATION_FIELDS = {
+    "verifier_id", "target_id", "change_digest", "challenge",
+    "outcome", "reason", "detail", "observed_at", "signature",
+}
+
+
+def sign_verification(*, private_key, verifier_id: str, target_id: str,
+                      change_digest: str, challenge: str, outcome: Outcome,
+                      reason: str, detail: dict | None = None,
+                      observed_at: datetime | None = None) -> dict:
+    """Used by a registered verification service after its own measurement.
+    The service holds this key; the dispatching caller does not."""
+    body = {
+        "verifier_id": verifier_id, "target_id": target_id,
+        "change_digest": change_digest, "challenge": challenge,
+        "outcome": Outcome(outcome).value, "reason": str(reason),
+        "detail": detail or {},
+        "observed_at": (observed_at or datetime.now(timezone.utc)).astimezone(
+            timezone.utc).isoformat(),
+    }
+    return dict(body, signature=private_key.sign(canonical(body)).hex())
+
+
+def check_attestation(attestation, trust: TrustRegistry, *, target_id: str,
+                      change_digest: str, challenge: str) -> Verification:
+    """Turn a verifier's response into a Verification. Anything that is not
+    a valid signed attestation for this exact change and challenge counts as
+    NOT_VERIFIED, so the executor rolls the change back."""
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+    def refuse(reason):
+        return Verification(Outcome.NOT_VERIFIED, "verification refused: " + reason)
+
+    if not isinstance(attestation, dict) or set(attestation) != VERIFICATION_FIELDS:
+        return refuse("response is not a signed verification attestation")
+    text_fields = ("verifier_id", "target_id", "change_digest", "challenge",
+                   "outcome", "reason", "observed_at", "signature")
+    if any(not isinstance(attestation[name], str) for name in text_fields):
+        return refuse("malformed verifier attestation field types")
+    if not isinstance(attestation["detail"], dict):
+        return refuse("malformed verifier attestation detail")
+    key = trust.verifier_keys.get(attestation["verifier_id"])
+    if not isinstance(key, str) or not HEX64.fullmatch(key):
+        return refuse("verifier is not registered")
+    if (attestation["target_id"] != target_id or
+            attestation["change_digest"] != change_digest or
+            attestation["challenge"] != challenge):
+        return refuse("attestation is for a different change or dispatch")
+    signature = attestation["signature"]
+    if not isinstance(signature, str) or not re.fullmatch(r"[0-9a-f]{128}", signature):
+        return refuse("invalid signature encoding")
+    body = {k: v for k, v in attestation.items() if k != "signature"}
+    try:
+        signed_bytes = canonical(body)
+    except (TypeError, ValueError, OverflowError):
+        return refuse("attestation cannot be canonically serialized")
+    try:
+        Ed25519PublicKey.from_public_bytes(bytes.fromhex(key)).verify(
+            bytes.fromhex(signature), signed_bytes)
+    except (InvalidSignature, ValueError, TypeError):
+        return refuse("signature does not verify against the registered verifier")
+    try:
+        outcome = Outcome(attestation["outcome"])
+    except (TypeError, ValueError):
+        return refuse("unknown outcome")
+    detail = dict(attestation["detail"]) if isinstance(attestation["detail"], dict) else {}
+    detail["verifier_id"] = attestation["verifier_id"]
+    return Verification(outcome, str(attestation["reason"]), detail)
+
+
+def dispatch(case: HandoffCase, *, trust: TrustRegistry, expected: PreparedChange,
+             target: RegisteredTarget, adapter, verifier, audit_log: AuditLog,
+             lock_dir, approval: dict | None = None, dry_run: bool = True,
+             now: datetime | None = None, lock_timeout: float = 30.0) -> dict:
+    """Recompute, authorize and delegate to the existing signed-approval
+    executor under a target lock. Dry run by default.
+
+    `expected` is the preview a human approved; it is compared with the
+    recomputation and never executed. `verifier(challenge=, change_digest=,
+    target_id=)` must return an attestation signed by a registered
+    verification service."""
+    if not isinstance(case, HandoffCase):
+        raise HandoffRefused("Only a signed case can dispatch")
+    base = {"change_id": case.change_id, "case_id": case.case_id,
+            "target_id": target.target_id, "handoff": "event_cve_quarantine"}
+
+    def refused(reason: str):
+        audit_log.append(dict(base, status="HANDOFF_REFUSED", reason=reason))
+        return HandoffRefused(reason)
+
+    try:
+        target.validate()
+        trust.validate(target)
+    except ValueError as exc:
+        raise refused(str(exc)) from None
+    if case.target_id != target.target_id:
+        raise refused("Case is for a different target")
+    if not isinstance(expected, PreparedChange):
+        raise refused("No reviewed preview to compare")
+
+    with TargetLock(lock_dir, target.target_id, timeout=lock_timeout):
+        current = adapter.read()
+        try:
+            recomputed = prepare_case(case, trust, current_include=current, now=now)
+        except (ValueError, PermissionError) as exc:
+            raise refused("Recomputation refused: " + str(exc)) from None
+        if recomputed.current_include_sha256 != expected.current_include_sha256:
+            raise refused("Target changed after preparation; re-collect evidence and replan")
+        if recomputed != expected:
+            raise refused("Preview does not match the server recomputation")
+        digest = recomputed.spec.digest()
+        audit_log.append(dict(
+            base, status="HANDOFF_AUTHORIZED", change_digest=digest,
+            report_sha256=recomputed.upstream_sha256,
+            applicability_proof=json.loads(case.proof_json),
+            approval=approval, dry_run=dry_run))
+        challenge = secrets.token_hex(32)
+
+        def verify() -> Verification:
+            try:
+                attestation = verifier(challenge=challenge, change_digest=digest,
+                                       target_id=target.target_id)
+            except Exception as exc:  # a failing verifier is a failed check
+                attestation = None
+                audit_log.append(dict(base, status="VERIFIER_ERROR",
+                                      change_digest=digest, reason=str(exc)[-300:]))
+            result = check_attestation(attestation, trust, target_id=target.target_id,
+                                       change_digest=digest, challenge=challenge)
+            audit_log.append(dict(base, status="VERIFICATION_ATTESTATION",
+                                  change_digest=digest, challenge=challenge,
+                                  attestation=attestation if isinstance(attestation, dict) else None,
+                                  accepted_outcome=result.outcome.value,
+                                  accepted_reason=result.reason))
+            return result
+
+        return apply_change(plan=recomputed.plan, spec=recomputed.spec,
+                            target=target, adapter=adapter, verify=verify,
+                            audit_log=audit_log, approval=approval,
+                            dry_run=dry_run, now=now)
