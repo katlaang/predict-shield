@@ -56,6 +56,24 @@ class CaseTraceTests(unittest.TestCase):
                          ["DISCOVERED", "CORRELATED", "PREDICTED", "ASSESSED", "DECIDED", "CLOSED"])
         self.assertEqual(list_cases(self.root)[0]["outcome"], "NO_ACTION_NOT_APPLICABLE")
 
+    def test_malformed_json_fails_closed_without_destroying_other_case_list(self):
+        good = CaseTrace(self.root, "good-case")
+        full_case(good)
+        bad = CaseTrace(self.root, "damaged-case")
+        bad.append("DISCOVERED", {"asset": "nginx"}, source="lab", at=AT)
+        with bad.path.open("a") as output:
+            output.write('{"stage":')
+        ok, reason = bad.verify()
+        self.assertFalse(ok)
+        self.assertIn("malformed trace JSON", reason)
+        exported = bad.export()
+        self.assertFalse(exported["verified"])
+        self.assertFalse(exported["closed"])
+        cases = {c["case_id"]: c for c in list_cases(self.root)}
+        self.assertTrue(cases["good-case"]["verified"])
+        self.assertFalse(cases["damaged-case"]["verified"])
+        self.assertIn("malformed trace JSON", cases["damaged-case"]["verification"])
+
     def test_stage_order_enforced(self):
         trace = CaseTrace(self.root, "case-2")
         with self.assertRaises(ValueError):
@@ -162,6 +180,23 @@ class TraceApiTests(unittest.TestCase):
         trace = json.loads(body)
         self.assertTrue(trace["verified"])
         self.assertEqual(trace["outcome"], "NO_ACTION_NOT_APPLICABLE")
+
+    def test_damaged_case_does_not_break_read_only_api(self):
+        damaged = CaseTrace(self.root, "damaged-api")
+        damaged.append("DISCOVERED", {"asset": "lab"}, source="x", at=AT)
+        with damaged.path.open("a") as output:
+            output.write('{"bad":')
+        try:
+            status, _, body = self.get("/api/cases")
+            self.assertEqual(status, 200)
+            cases = {c["case_id"]: c for c in json.loads(body)["cases"]}
+            self.assertFalse(cases["damaged-api"]["verified"])
+            self.assertTrue(cases["case-api"]["verified"])
+            status, _, body = self.get("/api/cases/damaged-api")
+            self.assertEqual(status, 200)
+            self.assertFalse(json.loads(body)["verified"])
+        finally:
+            damaged.path.unlink()
 
     def test_unknown_or_traversal_case_is_404(self):
         for path in ("/api/cases/nope", "/api/cases/..%2Fx", "/api/cases/a/b"):

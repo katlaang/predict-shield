@@ -289,22 +289,49 @@ def case_contained(trace: CaseTrace, asset: dict, *, adapter, base, keys, root,
                                  challenge=challenge, outcome=outcome, reason=reason,
                                  detail=detail)
 
+    # Preserve every signed approval and verifier attestation after the
+    # disposable nginx process and its temporary configuration are deleted.
+    evidence_dir = trace.root.parent / "evidence" / trace.case_id
+    evidence_dir.mkdir(parents=True, exist_ok=True)
+    audit_path = evidence_dir / "signed-change-audit.jsonl"
+    audit_log = AuditLog(audit_path)
+    keys_path = evidence_dir / "registered-public-keys.json"
+    public_keys = {
+        "schema": "predict-shield/traced-lab-trust-registry/1",
+        "fixture_only": True,
+        "target_id": target.target_id,
+        "reviewer": {"lab-reviewer": key_hex(keys["reviewer"])},
+        "approver": {"lab-approver": key_hex(keys["approver"])},
+        "verifier": {"lab-http-probe": key_hex(keys["probe"])},
+    }
+    keys_path.write_text(json.dumps(public_keys, sort_keys=True, indent=2) + "\n")
     result = dispatch(case, trust=trust, expected=preview, target=target, adapter=adapter,
-                      verifier=http_probe_service, audit_log=AuditLog(root / "audit.jsonl"),
+                      verifier=http_probe_service, audit_log=audit_log,
                       lock_dir=root / "locks", approval=approval, dry_run=False, now=now)
+    if not audit_log.verify_chain():
+        raise RuntimeError("Persistent change audit chain is invalid")
+    if not audit_path.is_file() or not keys_path.is_file():
+        raise RuntimeError("Signed audit evidence was not retained")
     after = (status_of(base, "/admin"), status_of(base, "/health"))
     r = trace.append("CHANGE_RESULT", {
         "summary": result["status"], "status": result["status"],
         "verification_reason": result.get("verification_reason"),
         "verifier": (result.get("verification_detail") or {}).get("verifier_id"),
-        "http_after": list(after), "audit_record_sha256": result["record_sha256"]},
+        "http_after": list(after), "audit_record_sha256": result["record_sha256"],
+        "audit_evidence_path": str(audit_path.relative_to(trace.root.parent)),
+        "audit_file_sha256": sha256_bytes(audit_path.read_bytes()),
+        "trust_keys_path": str(keys_path.relative_to(trace.root.parent)),
+        "trust_keys_sha256": sha256_bytes(keys_path.read_bytes()),
+        "signed_audit_chain_verified": True},
         source="event_cve_quarantine_handoff.dispatch", relies_on=(cp["record_sha256"],))
     outcome = {"APPLIED_VERIFIED": "CONTAINED_VERIFIED",
                "ROLLED_BACK": "CHANGE_ROLLED_BACK"}.get(result["status"], "CHANGE_REFUSED")
     trace.append("CLOSED", {"summary": outcome, "outcome": outcome}, source="policy",
                  relies_on=(r["record_sha256"],))
     return {"case": trace.case_id, "outcome": outcome, "status": result["status"],
-            "http_after": list(after)}
+            "http_after": list(after), "persistent_audit": str(audit_path),
+            "audit_chain_verified": audit_log.verify_chain(),
+            "public_key_registry": str(keys_path)}
 
 
 # ------------------------------------------------------------ main
@@ -362,6 +389,15 @@ def main(out_dir: Path) -> dict:
             subprocess.run(cmd + ["-s", "quit"], capture_output=True, text=True,
                            timeout=10, check=False)
             time.sleep(0.2)
+
+    # All signed evidence must survive the deletion of the disposable lab.
+    for case_result in results[1:]:
+        audit_path = Path(case_result["persistent_audit"])
+        keys_path = Path(case_result["public_key_registry"])
+        if not audit_path.is_file() or not keys_path.is_file():
+            raise RuntimeError("Persistent signed attestation evidence is missing after lab cleanup")
+        if not AuditLog(audit_path).verify_chain():
+            raise RuntimeError("Persistent audit chain fails verification after lab cleanup")
 
     # Read the traces back through the authenticated read-only API.
     token = secrets.token_urlsafe(32)

@@ -53,6 +53,10 @@ def _sha(obj) -> str:
     return hashlib.sha256(_canonical(obj)).hexdigest()
 
 
+class CaseTraceCorrupt(ValueError):
+    """A trace exists but cannot be parsed or trusted."""
+
+
 class CaseTrace:
     def __init__(self, root, case_id: str):
         if not isinstance(case_id, str) or not CASE_ID.fullmatch(case_id):
@@ -65,8 +69,18 @@ class CaseTrace:
     def records(self) -> list[dict]:
         if not self.path.exists():
             return []
-        return [json.loads(line) for line in self.path.read_text("utf-8").splitlines()
-                if line.strip()]
+        records = []
+        for index, line in enumerate(self.path.read_text("utf-8").splitlines()):
+            if not line.strip():
+                continue
+            try:
+                record = json.loads(line)
+                if not isinstance(record, dict):
+                    raise ValueError("not an object")
+            except (json.JSONDecodeError, ValueError) as exc:
+                raise CaseTraceCorrupt(f"record {index}: malformed trace JSON") from exc
+            records.append(record)
+        return records
 
     def append(self, stage: str, evidence: dict, *, source: str,
                relies_on: tuple[str, ...] = (), at: datetime | None = None) -> dict:
@@ -112,8 +126,14 @@ class CaseTrace:
                 fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
     def verify(self) -> tuple[bool, str]:
+        try:
+            records = self.records()
+        except CaseTraceCorrupt as exc:
+            return False, str(exc)
         previous, stage, seen = GENESIS, None, set()
-        for index, record in enumerate(self.records()):
+        for index, record in enumerate(records):
+            if not isinstance(record.get("evidence"), dict) or not isinstance(record.get("relies_on"), list):
+                return False, f"record {index}: malformed evidence or dependencies"
             body = {k: v for k, v in record.items() if k != "record_sha256"}
             if _sha(record.get("evidence")) != record.get("evidence_sha256"):
                 return False, f"record {index}: evidence edited"
@@ -132,8 +152,11 @@ class CaseTrace:
         return True, "ok"
 
     def export(self) -> dict:
-        records = self.records()
         ok, reason = self.verify()
+        try:
+            records = self.records()
+        except CaseTraceCorrupt:
+            records = []  # Never publish a corrupt row as verified evidence.
         closed = bool(records) and records[-1]["stage"] == "CLOSED"
         return {
             "schema": "predict-shield/case-trace/1",
@@ -151,10 +174,14 @@ def list_cases(root) -> list[dict]:
     out = []
     for path in sorted(root.glob("*.jsonl")) if root.exists() else []:
         trace = CaseTrace(root, path.stem)
-        records = trace.records()
-        ok, _ = trace.verify()
+        ok, reason = trace.verify()
+        try:
+            records = trace.records()
+        except CaseTraceCorrupt:
+            records = []
         out.append({
-            "case_id": path.stem, "verified": ok, "records": len(records),
+            "case_id": path.stem, "verified": ok, "verification": reason,
+            "records": len(records),
             "stage": records[-1]["stage"] if records else None,
             "outcome": records[-1]["evidence"].get("outcome")
             if records and records[-1]["stage"] == "CLOSED" else None,
