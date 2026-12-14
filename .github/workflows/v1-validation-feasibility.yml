@@ -34,7 +34,7 @@ jobs:
           sudo systemctl stop nginx || true
           pip install 'cryptography>=42'
       - name: Unit tests
-        run: python -m unittest engine.tests.test_validation_orchestrator -v
+        run: python -m unittest engine.tests.test_validation_orchestrator engine.tests.test_scoped_egress -v
       - name: Download Nuclei and verify it against the release checksums
         env:
           GH_TOKEN: ${{ github.token }}
@@ -55,6 +55,51 @@ jobs:
           git clone -q --depth 1 https://github.com/projectdiscovery/nuclei-templates "$RUNNER_TEMP/nuclei-templates"
           echo "TEMPLATES_COMMIT=$(git -C "$RUNNER_TEMP/nuclei-templates" rev-parse HEAD)"
           echo "NUCLEI_TEMPLATES=$RUNNER_TEMP/nuclei-templates" >> "$GITHUB_ENV"
+      - name: Pin an isolated scanner sandbox image for this feasibility run
+        run: |
+          docker pull python:3.12-slim
+          digest=$(docker image inspect python:3.12-slim --format '{{index .RepoDigests 0}}')
+          echo "$digest" | grep -Eq '^python@sha256:[0-9a-f]{64}
+        run: |
+          docker run -d --name ps-dvwa-db -p 127.0.0.1:3306:3306 \
+            -e MARIADB_ROOT_PASSWORD=ps-lab-root -e MARIADB_DATABASE=dvwa \
+            -e MARIADB_USER=dvwa -e MARIADB_PASSWORD='p@ssw0rd' mariadb:11
+          for attempt in $(seq 1 60); do
+            if docker exec ps-dvwa-db mariadb-admin ping -h 127.0.0.1 -uroot -pps-lab-root --silent; then exit 0; fi
+            sleep 2
+          done
+          docker logs ps-dvwa-db; exit 1
+      - name: Validate, quarantine through the gated path, retest
+        run: python experiment-f/defense-selection/feasibility_validation.py --output /tmp/v1-feasibility.json
+      - name: Show findings
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, os
+          if os.path.exists("/tmp/v1-feasibility.json"):
+              r = json.load(open("/tmp/v1-feasibility.json"))
+              for k in ("before_non_disruptive", "before_intrusive_sqli", "after_intrusive_sqli", "after_non_disruptive"):
+                  run = r.get(k, {})
+                  print(k, "exit", run.get("exit_code"), "timed_out", run.get("timed_out"), "findings", len(run.get("findings", [])), "outside", len(run.get("outside_scope", [])), "selection", run.get("read_only_selection"))
+                  for o in run.get("outside_scope", [])[:10]:
+                      print("    OUTSIDE", o.get("template_id"), str(o.get("matched_at"))[:120], o.get("unparsed_sha256"))
+                  for f in run.get("findings", [])[:15]:
+                      print("   ", f["severity"], f["template_id"], f["matched_at"][:120], f.get("fuzzing_parameter"))
+          PY
+
+          echo "PREDICT_SHIELD_SCANNER_IMAGE=$digest" >> "$GITHUB_ENV"
+          echo "Scanner sandbox image: $digest"
+      - name: Verify Docker denies direct networking in the scanner sandbox
+        run: |
+          docker run --rm --network none "$PREDICT_SHIELD_SCANNER_IMAGE" python - <<'PY'
+          import socket
+          try:
+              socket.create_connection(("1.1.1.1", 80), timeout=2)
+          except OSError:
+              print("Expected: isolated scanner cannot access public IPs directly")
+          else:
+              raise SystemExit("Network isolation FAILURE")
+          PY
       - name: Start a disposable MariaDB on loopback
         run: |
           docker run -d --name ps-dvwa-db -p 127.0.0.1:3306:3306 \
