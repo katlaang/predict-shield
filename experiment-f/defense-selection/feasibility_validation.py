@@ -110,6 +110,31 @@ def main() -> None:
         "templates_sha256": before["templates_sha256"],
         "scanner_binary_sha256": before["scanner_binary_sha256"],
     }
+    # An nginx gateway quarantine is exposure containment, not removal
+    # of the upstream application's vulnerable code.
+    summary = report["summary"]
+    checks = ("before_non_disruptive", "before_intrusive_sqli",
+              "after_intrusive_sqli", "after_non_disruptive")
+    protected = (
+        summary["sqli_findings_before"] >= 1
+        and summary["sqli_findings_after"] == 0
+        and summary["change_status"] == "APPLIED_VERIFIED"
+        and all(code == 403 for code in summary["route_probe_status_after"].values())
+        and summary["all_runs_complete"]
+        and all(report[k].get("network_isolation", {}).get("network_enforced", False)
+                for k in checks)
+    )
+    summary["security_outcome"] = "EXPOSURE_CONTAINED" if protected else "INDETERMINATE"
+    summary["underlying_vulnerability_eliminated"] = False
+    summary["ai_selected_response"] = False
+    summary["operator_production_validation"] = False
+    summary["security_outcome_basis"] = (
+        "Verified gateway isolation; the upstream SQL injection was not patched."
+        if protected else "Containment or network isolation was not independently established."
+    )
+    if not protected:
+        raise AssertionError("V1 feasibility containment or egress isolation failed")
+
     args.output.write_text(json.dumps(report, indent=1, sort_keys=True, default=str) + "\n")
     print(json.dumps(report["summary"], indent=1, sort_keys=True))
 
