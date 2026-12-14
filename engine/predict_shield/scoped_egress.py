@@ -199,8 +199,10 @@ def run_scanner_in_no_network_container(*, pin, scope, argv: list[str],
 
     scan_argv = [convert(a) for a in argv]
     scan_argv += ["-p", "http://127.0.0.1:8787", "-dr", "-nh"]
+    import uuid
+    container_name = "ps-v1-scan-" + uuid.uuid4().hex[:16]
     command = [
-        "docker", "run", "--rm", "--network", "none", "--read-only",
+        "docker", "run", "--rm", "--name", container_name, "--network", "none", "--read-only",
         "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
         "--pids-limit", "128", "--memory", "1024m", "--cpus", "2",
         "--user", "65534:65534", "--tmpfs", "/tmp:rw,nosuid,noexec,size=64m",
@@ -218,6 +220,12 @@ def run_scanner_in_no_network_container(*, pin, scope, argv: list[str],
             timed_out = False
         except subprocess.TimeoutExpired:
             proc, timed_out = None, True
+        finally:
+            # Killing the docker CLI is not proof its daemon-side scanner stopped.
+            # Force-remove any remaining container before releasing the gateway.
+            subprocess.run(["docker", "rm", "-f", container_name],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           check=False, timeout=15)
         summary = {"network_enforced": True,
                    "sandbox": "docker-network-none-unix-http-gateway",
                    "sandbox_image": image, "gateway": dict(gateway.stats),
