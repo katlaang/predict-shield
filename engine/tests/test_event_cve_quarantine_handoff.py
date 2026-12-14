@@ -133,10 +133,24 @@ class SignedHandoffTests(unittest.TestCase):
         self.assertEqual(rec["status"], "APPLIED_VERIFIED")
         self.assertTrue(self.audit.verify_chain())
         self.assertEqual(self.adapter.activations, 1)
-        second = dispatch(p, target=self.target, adapter=self.adapter,
+        refreshed = self.prepared(current_include=self.file.read_text())
+        second = dispatch(refreshed, target=self.target, adapter=self.adapter,
                           verify=readback, audit_log=self.audit,
                           approval=approval, dry_run=False, now=NOW)
         self.assertEqual(second["status"], "REFUSED")
+
+    def test_stale_plan_cannot_erase_new_protective_route(self):
+        p = self.prepared()
+        # Another operator installs a protective rule after this plan.
+        newer = render_nginx_quarantine(["/prior", "/another"])
+        self.file.write_text(newer)
+        approval = sign_approval(p.spec, "operator", NOW + timedelta(hours=2), self.operator)
+        with self.assertRaises(ValueError):
+            dispatch(p, target=self.target, adapter=self.adapter,
+                     verify=lambda: Verification(Outcome.VERIFIED, "not reached"),
+                     audit_log=self.audit, approval=approval,
+                     dry_run=False, now=NOW)
+        self.assertEqual(self.file.read_text(), newer)
 
     def test_failed_independent_check_rolls_back(self):
         p = self.prepared()
