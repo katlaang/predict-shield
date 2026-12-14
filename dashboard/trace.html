@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PREDICT-SHIELD case traces</title>
+<style>
+  :root {
+    --bg: #0b1320; --panel: #121d30; --raised: #17253c; --border: #233350;
+    --text: #e7edf7; --dim: #93a3bf; --faint: #5c6c8a;
+    --accent: #43c6d7; --warn: #e3a336; --critical: #e1636a; --good: #52c793;
+    --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+    --sans: -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans); }
+  header { display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+           padding: 14px 20px; background: var(--panel); border-bottom: 1px solid var(--border); }
+  header h1 { margin: 0 12px 0 0; font: 600 15px var(--mono); }
+  input, button { font: inherit; color: var(--text); background: var(--raised);
+                  border: 1px solid var(--border); border-radius: 4px; padding: 6px 10px; }
+  button { cursor: pointer; }
+  button:focus-visible, input:focus-visible, li:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  main { display: grid; grid-template-columns: minmax(240px, 320px) 1fr; min-height: calc(100vh - 58px); }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+  #cases { list-style: none; margin: 0; padding: 0; border-right: 1px solid var(--border); }
+  #cases li { padding: 12px 16px; border-bottom: 1px solid var(--border); cursor: pointer; }
+  #cases li[aria-selected="true"] { background: var(--raised); }
+  .id { font-family: var(--mono); font-size: 13px; word-break: break-all; }
+  .meta { color: var(--dim); font-size: 12px; }
+  .ok { color: var(--good); } .bad { color: var(--critical); } .warn { color: var(--warn); }
+  #detail { padding: 20px 24px; max-width: 980px; }
+  #detail h2 { margin: 0 0 4px; font: 600 16px var(--mono); word-break: break-all; }
+  ol.timeline { list-style: none; padding: 0; margin: 20px 0 0; border-left: 2px solid var(--border); }
+  ol.timeline > li { position: relative; padding: 0 0 18px 20px; }
+  ol.timeline > li::before { content: ""; position: absolute; left: -7px; top: 5px; width: 12px; height: 12px;
+                             border-radius: 50%; background: var(--accent); }
+  .stage { font: 600 13px var(--mono); }
+  details summary { cursor: pointer; color: var(--dim); font-size: 12px; margin-top: 4px; }
+  pre { background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 10px;
+        overflow-x: auto; font: 12px/1.45 var(--mono); max-height: 420px; }
+  #status { color: var(--dim); font-size: 13px; }
+  .empty { color: var(--dim); padding: 20px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Case traces</h1>
+  <label for="token" class="meta">Access token</label>
+  <input id="token" type="password" autocomplete="off" size="34">
+  <button id="load" type="button">Load cases</button>
+  <span id="status" role="status" aria-live="polite"></span>
+</header>
+<main>
+  <ul id="cases" role="listbox" aria-label="Cases"></ul>
+  <section id="detail" aria-live="polite"><p class="empty">Enter the access token to load cases.</p></section>
+</main>
+<script src="/trace.js"></script>
+</body>
+</html>
