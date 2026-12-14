@@ -1,0 +1,32 @@
+name: nginx route quarantine on a real server
+
+on:
+  pull_request:
+    paths:
+      - 'engine/predict_shield/vulnerability_response.py'
+      - 'engine/tests/test_vulnerability_response.py'
+      - '.github/workflows/nginx-quarantine-grammar.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  real-nginx:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install nginx
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y nginx
+      - name: Quarantine grammar, shadowing refusal and live HTTP checks
+        run: |
+          python -m unittest engine.tests.test_vulnerability_response -v 2>&1 | tee out.txt
+          ! grep -q "skipped 'nginx not installed'" out.txt
