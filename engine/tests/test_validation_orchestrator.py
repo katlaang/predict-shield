@@ -4,6 +4,7 @@ A stand-in scanner script records its arguments and prints prepared results,
 so these tests check the runner without network access or a real scanner."""
 import hashlib
 import json
+import subprocess
 import stat
 import tempfile
 import unittest
@@ -65,7 +66,7 @@ class ValidationTests(unittest.TestCase):
     def run_req(self, scope, tier=NON_DISRUPTIVE, targets=(BASE + "/vulnerabilities/sqli/?id=1",),
                 tags=("sqli",)):
         return run_validation(self.pin, scope, ValidationRequest("c1", tier, tuple(targets), tags),
-                              now=NOW)
+                              now=NOW, runner=subprocess.run)
 
     def test_scope_prefix_matching_is_exact(self):
         prefixes = [BASE + "/vulnerabilities/"]
@@ -118,7 +119,7 @@ class ValidationTests(unittest.TestCase):
         bad = ScannerPin(self.pin.binary, "0" * 64, self.pin.templates_dir)
         with self.assertRaises(RuntimeError):
             run_validation(bad, self.scope(), ValidationRequest(
-                "c", NON_DISRUPTIVE, (BASE + "/vulnerabilities/",)), now=NOW)
+                "c", NON_DISRUPTIVE, (BASE + "/vulnerabilities/",)), now=NOW, runner=subprocess.run)
 
     def test_findings_parsed_and_out_of_scope_matches_kept_apart(self):
         inside = {"template-id": "sqli-error-based", "info": {"name": "SQLi", "severity": "critical",
