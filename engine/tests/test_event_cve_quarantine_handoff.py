@@ -20,7 +20,7 @@ from predict_shield.event_cve_intelligence import assess, load_assets
 from predict_shield.event_cve_rank_enrichment import enrich
 from predict_shield.event_cve_quarantine_handoff import (
     HandoffCase, HandoffRefused, PreparedChange, TargetLock, TrustRegistry,
-    dispatch, prepare_case, sign_lab_applicability, sign_verification,
+    check_attestation, dispatch, prepare_case, sign_lab_applicability, sign_verification,
 )
 from predict_shield.vulnerability_response import (
     quarantined_paths, render_nginx_quarantine,
@@ -89,6 +89,30 @@ class ReadbackVerifier:
 
 
 class SignedHandoffTests(unittest.TestCase):
+    def test_malformed_verifier_attestation_fail_closed(self):
+        verifier_key = Ed25519PrivateKey.generate()
+        trust = TrustRegistry({"reviewer": hexkey(Ed25519PrivateKey.generate())},
+                              {"verifier": hexkey(verifier_key)})
+        target_id, digest, challenge = "lab-nginx", "a" * 64, "b" * 64
+        valid = sign_verification(private_key=verifier_key, verifier_id="verifier",
+                                  target_id=target_id, change_digest=digest,
+                                  challenge=challenge, outcome=Outcome.VERIFIED,
+                                  reason="verified in lab", observed_at=NOW)
+        for field, replacement in (
+            ("verifier_id", []), ("verifier_id", {}),
+            ("target_id", []), ("change_digest", {}),
+            ("challenge", []), ("outcome", []),
+            ("reason", None), ("observed_at", {}),
+            ("signature", []), ("detail", []),
+            ("detail", {"non_json": object()}),
+        ):
+            with self.subTest(field=field, bad_type=type(replacement).__name__):
+                malformed = dict(valid, **{field: replacement})
+                outcome = check_attestation(malformed, trust, target_id=target_id,
+                                            change_digest=digest, challenge=challenge)
+                self.assertEqual(outcome.outcome, Outcome.NOT_VERIFIED)
+                self.assertIn("verification refused", outcome.reason)
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

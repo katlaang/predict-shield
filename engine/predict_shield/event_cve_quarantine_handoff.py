@@ -344,6 +344,12 @@ def check_attestation(attestation, trust: TrustRegistry, *, target_id: str,
 
     if not isinstance(attestation, dict) or set(attestation) != VERIFICATION_FIELDS:
         return refuse("response is not a signed verification attestation")
+    text_fields = ("verifier_id", "target_id", "change_digest", "challenge",
+                   "outcome", "reason", "observed_at", "signature")
+    if any(not isinstance(attestation[name], str) for name in text_fields):
+        return refuse("malformed verifier attestation field types")
+    if not isinstance(attestation["detail"], dict):
+        return refuse("malformed verifier attestation detail")
     key = trust.verifier_keys.get(attestation["verifier_id"])
     if not isinstance(key, str) or not HEX64.fullmatch(key):
         return refuse("verifier is not registered")
@@ -356,13 +362,17 @@ def check_attestation(attestation, trust: TrustRegistry, *, target_id: str,
         return refuse("invalid signature encoding")
     body = {k: v for k, v in attestation.items() if k != "signature"}
     try:
+        signed_bytes = canonical(body)
+    except (TypeError, ValueError, OverflowError):
+        return refuse("attestation cannot be canonically serialized")
+    try:
         Ed25519PublicKey.from_public_bytes(bytes.fromhex(key)).verify(
-            bytes.fromhex(signature), canonical(body))
-    except InvalidSignature:
+            bytes.fromhex(signature), signed_bytes)
+    except (InvalidSignature, ValueError, TypeError):
         return refuse("signature does not verify against the registered verifier")
     try:
         outcome = Outcome(attestation["outcome"])
-    except ValueError:
+    except (TypeError, ValueError):
         return refuse("unknown outcome")
     detail = dict(attestation["detail"]) if isinstance(attestation["detail"], dict) else {}
     detail["verifier_id"] = attestation["verifier_id"]
