@@ -13,8 +13,12 @@ Control order:
     2. Tiers.
          PASSIVE          inventory, configuration and intelligence only; no
                           requests to the target (not run by this module).
-         NON_DISRUPTIVE   standard templates, excluding the dos, intrusive,
-                          fuzz and brute-force tags.
+         NON_DISRUPTIVE   an allowlist: templates from detection directories
+                          whose every request is a GET or HEAD, with no code,
+                          javascript, headless, network or file sections and
+                          none of the dos, intrusive, fuzz or brute-force
+                          tags. A denylist of tags alone let a file-write
+                          template through in the feasibility run.
          INTRUSIVE        Nuclei's DAST fuzzing of supplied request inputs.
                           Allowed only when the signed scope lists it, and
                           never in a production environment.
@@ -181,6 +185,45 @@ class ScannerPin:
         return digest, templates_digest(self.templates_dir)
 
 
+NON_DISRUPTIVE_DIRS = ("http/technologies", "http/exposed-panels", "http/exposures/configs",
+                       "http/misconfiguration/http-missing-security-headers.yaml", "ssl")
+_METHOD = re.compile(r"^\s*method:\s*([A-Za-z]+)\s*$", re.M)
+_RAW_LINE = re.compile(r"^\s*(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS|TRACE|CONNECT)\s+\S+\s+HTTP/", re.M)
+_ACTIVE_SECTIONS = re.compile(r"^(code|javascript|headless|network|tcp|file|dns|whois|flow|multi):", re.M)
+_TAGS = re.compile(r"^\s*tags:\s*(.+)$", re.M)
+
+
+def read_only_template(text: str) -> bool:
+    """True when every request the template declares is GET or HEAD and it
+    uses only the http or ssl protocols."""
+    if _ACTIVE_SECTIONS.search(text):
+        return False
+    methods = {m.upper() for m in _METHOD.findall(text)} | {m for m in _RAW_LINE.findall(text)}
+    if "payloads:" in text or "fuzzing:" in text or not methods <= {"GET", "HEAD"}:
+        return False
+    tags = ",".join(_TAGS.findall(text)).lower()
+    return not any(t in {x.strip() for x in tags.split(",")} for t in EXCLUDED_TAGS)
+
+
+def build_non_disruptive_set(templates_root: Path, dest: Path) -> dict:
+    """Copy the allowlisted read-only templates into `dest`. Returns counts so
+    a run records how many were kept and refused."""
+    import shutil
+    kept = refused = 0
+    for entry in NON_DISRUPTIVE_DIRS:
+        source = Path(templates_root) / entry
+        files = [source] if source.is_file() else sorted(source.rglob("*.yaml")) if source.exists() else []
+        for path in files:
+            if read_only_template(path.read_text(errors="replace")):
+                target = dest / path.relative_to(templates_root)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(path, target)
+                kept += 1
+            else:
+                refused += 1
+    return {"kept": kept, "refused": refused}
+
+
 def templates_digest(root: Path) -> str:
     """Digest over template paths and bytes, so a result names the exact
     template set that produced it."""
@@ -201,12 +244,12 @@ class ValidationRequest:
 
 
 def build_argv(pin: ScannerPin, scope: AuthorizedScope, req: ValidationRequest,
-               targets_file: Path, output: Path) -> list[str]:
+               targets_file: Path, output: Path, templates: Path | None = None) -> list[str]:
     if any(not SAFE_TAG.fullmatch(t) for t in req.tags):
         raise ValueError("Unsupported template tag")
     if any(s not in SEVERITIES for s in req.severities):
         raise ValueError("Unsupported severity")
-    argv = [str(pin.binary), "-l", str(targets_file), "-t", str(pin.templates_dir),
+    argv = [str(pin.binary), "-l", str(targets_file), "-t", str(templates or pin.templates_dir),
             "-jsonl", "-o", str(output), "-silent", "-no-color",
             "-disable-update-check", "-no-interactsh",
             "-rl", str(scope.max_requests_per_second), "-c", str(scope.max_concurrency),
@@ -265,7 +308,14 @@ def run_validation(pin: ScannerPin, scope: AuthorizedScope, req: ValidationReque
         targets_file, output = Path(folder) / "targets.txt", Path(folder) / "out.jsonl"
         targets_file.write_text("\n".join(req.targets) + "\n")
         output.touch()
-        argv = build_argv(pin, scope, req, targets_file, output)
+        selected, selection = None, None
+        if req.tier == NON_DISRUPTIVE:
+            selected = Path(folder) / "read-only-templates"
+            selection = build_non_disruptive_set(pin.templates_dir, selected)
+            selection["sha256"] = templates_digest(selected)
+            if not selection["kept"]:
+                raise RuntimeError("No read-only templates available for a non-disruptive run")
+        argv = build_argv(pin, scope, req, targets_file, output, selected)
         started = datetime.now(timezone.utc)
         try:
             proc = runner(argv, capture_output=True, text=True, timeout=scope.max_minutes * 60,
@@ -280,6 +330,7 @@ def run_validation(pin: ScannerPin, scope: AuthorizedScope, req: ValidationReque
         "scope_document_sha256": scope.document_sha256, "environment": scope.environment,
         "targets": list(req.targets), "tags": list(req.tags),
         "scanner_binary_sha256": binary_sha, "templates_sha256": templates_sha,
+        "read_only_selection": selection,
         "argv": [a if not a.startswith(str(Path(folder))) else "<tmp>" for a in argv],
         "started_at": started.isoformat(), "exit_code": exit_code, "timed_out": timed_out,
         "findings": findings, "outside_scope": outside,

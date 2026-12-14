@@ -76,7 +76,9 @@ jobs:
               r = json.load(open("/tmp/v1-feasibility.json"))
               for k in ("before_non_disruptive", "before_intrusive_sqli", "after_intrusive_sqli", "after_non_disruptive"):
                   run = r.get(k, {})
-                  print(k, "exit", run.get("exit_code"), "findings", len(run.get("findings", [])), "outside", len(run.get("outside_scope", [])))
+                  print(k, "exit", run.get("exit_code"), "timed_out", run.get("timed_out"), "findings", len(run.get("findings", [])), "outside", len(run.get("outside_scope", [])), "selection", run.get("read_only_selection"))
+                  for o in run.get("outside_scope", [])[:10]:
+                      print("    OUTSIDE", o.get("template_id"), str(o.get("matched_at"))[:120], o.get("unparsed_sha256"))
                   for f in run.get("findings", [])[:15]:
                       print("   ", f["severity"], f["template_id"], f["matched_at"][:120], f.get("fuzzing_parameter"))
           PY

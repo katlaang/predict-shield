@@ -33,8 +33,13 @@ class ValidationTests(unittest.TestCase):
         self.dir = Path(temp.name)
         self.owner = Ed25519PrivateKey.generate()
         self.keys = {"lab-owner": hexkey(self.owner)}
-        (self.dir / "templates" / "http").mkdir(parents=True)
-        (self.dir / "templates" / "http" / "t.yaml").write_text("id: t\n")
+        tech = self.dir / "templates" / "http" / "technologies"
+        tech.mkdir(parents=True)
+        (tech / "detect.yaml").write_text(
+            "id: detect\ninfo:\n  tags: tech\nhttp:\n  - method: GET\n    path:\n      - '{{BaseURL}}'\n")
+        (tech / "writes.yaml").write_text(
+            "id: writes\ninfo:\n  tags: rce,thinkphp\nhttp:\n  - raw:\n      - |\n"
+            "        POST /x.php HTTP/1.1\n        Host: {{Hostname}}\n")
         self.results = self.dir / "results.jsonl"
         self.argv_log = self.dir / "argv.json"
         script = self.dir / "fake-nuclei"
@@ -132,6 +137,24 @@ class ValidationTests(unittest.TestCase):
         run = self.run_req(self.scope())
         self.assertTrue(run["complete"])
         self.assertEqual(run["findings"], [])
+
+
+    def test_non_disruptive_runs_only_read_only_templates(self):
+        run = self.run_req(self.scope())
+        self.assertEqual(run["read_only_selection"]["kept"], 1)
+        self.assertEqual(run["read_only_selection"]["refused"], 1)
+        argv = json.loads(self.argv_log.read_text())
+        self.assertTrue(argv[argv.index("-t") + 1].endswith("read-only-templates"))
+
+    def test_read_only_classifier(self):
+        from predict_shield.validation_orchestrator import read_only_template
+        self.assertTrue(read_only_template("http:\n  - method: GET\n"))
+        self.assertTrue(read_only_template("http:\n  - raw:\n      - |\n        HEAD / HTTP/1.1\n"))
+        for bad in ("http:\n  - method: POST\n", "http:\n  - raw:\n      - |\n        PUT /a HTTP/1.1\n",
+                    "code:\n  - engine: [sh]\n", "javascript:\n  - code: x\n",
+                    "info:\n  tags: dos\nhttp:\n  - method: GET\n",
+                    "http:\n  - method: GET\n    payloads:\n      a: [1]\n"):
+            self.assertFalse(read_only_template(bad), bad)
 
 
 if __name__ == "__main__":
