@@ -301,7 +301,7 @@ def parse_results(text: str, scope: AuthorizedScope) -> tuple[list[dict], list[d
 
 
 def run_validation(pin: ScannerPin, scope: AuthorizedScope, req: ValidationRequest, *,
-                   now: datetime | None = None, runner=subprocess.run) -> dict:
+                   now: datetime | None = None, runner=None) -> dict:
     now = now or datetime.now(timezone.utc)
     scope.allows(req.tier, now)
     if not req.targets or any(not in_scope(t, list(scope.targets)) for t in req.targets):
@@ -320,12 +320,26 @@ def run_validation(pin: ScannerPin, scope: AuthorizedScope, req: ValidationReque
                 raise RuntimeError("No read-only templates available for a non-disruptive run")
         argv = build_argv(pin, scope, req, targets_file, output, selected)
         started = datetime.now(timezone.utc)
-        try:
-            proc = runner(argv, capture_output=True, text=True, timeout=scope.max_minutes * 60,
-                          env={"PATH": os.environ.get("PATH", ""), "HOME": folder})
-            exit_code, timed_out = proc.returncode, False
-        except subprocess.TimeoutExpired:
-            exit_code, timed_out = None, True
+        if runner is None:
+            # Actual execution: isolate the scanner's entire network stack.
+            # The Unix gateway validates every HTTP destination before connect.
+            from .scoped_egress import run_scanner_in_no_network_container
+            proc, isolation = run_scanner_in_no_network_container(
+                pin=pin, scope=scope, argv=argv, workdir=Path(folder),
+                timeout=scope.max_minutes * 60)
+            exit_code = None if proc is None else proc.returncode
+            timed_out = isolation["timed_out"]
+        else:
+            # Explicit dependency-injection seam for offline unit tests only.
+            # Never use this path to claim authorized or scoped live scanning.
+            isolation = {"network_enforced": False, "unit_test_runner": True}
+            try:
+                proc = runner(argv, capture_output=True, text=True,
+                              timeout=scope.max_minutes * 60,
+                              env={"PATH": os.environ.get("PATH", ""), "HOME": folder})
+                exit_code, timed_out = proc.returncode, False
+            except subprocess.TimeoutExpired:
+                exit_code, timed_out = None, True
         findings, outside = parse_results(output.read_text(), scope)
     return {
         "schema": "predict-shield/validation-run/1",
@@ -337,5 +351,6 @@ def run_validation(pin: ScannerPin, scope: AuthorizedScope, req: ValidationReque
         "argv": [a if not a.startswith(str(Path(folder))) else "<tmp>" for a in argv],
         "started_at": started.isoformat(), "exit_code": exit_code, "timed_out": timed_out,
         "findings": findings, "outside_scope": outside,
+        "network_isolation": isolation,
         "complete": exit_code == 0 and not timed_out and not outside,
     }
