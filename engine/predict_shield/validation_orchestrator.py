@@ -324,9 +324,14 @@ def run_validation(pin: ScannerPin, scope: AuthorizedScope, req: ValidationReque
             # Actual execution: isolate the scanner's entire network stack.
             # The Unix gateway validates every HTTP destination before connect.
             from .scoped_egress import run_scanner_in_no_network_container
+            real_now = datetime.now(timezone.utc)
+            scope.allows(req.tier, real_now)
+            remaining = int((scope.not_after - real_now).total_seconds())
+            if remaining <= 0:
+                raise PermissionError("Authorized scan window has ended")
             proc, isolation = run_scanner_in_no_network_container(
                 pin=pin, scope=scope, argv=argv, workdir=Path(folder),
-                timeout=scope.max_minutes * 60)
+                timeout=min(scope.max_minutes * 60, remaining))
             exit_code = None if proc is None else proc.returncode
             timed_out = isolation["timed_out"]
         else:
@@ -352,5 +357,12 @@ def run_validation(pin: ScannerPin, scope: AuthorizedScope, req: ValidationReque
         "started_at": started.isoformat(), "exit_code": exit_code, "timed_out": timed_out,
         "findings": findings, "outside_scope": outside,
         "network_isolation": isolation,
-        "complete": exit_code == 0 and not timed_out and not outside,
+        "complete": (
+            exit_code == 0 and not timed_out and not outside
+            and (isolation.get("unit_test_runner") or (
+                isolation.get("network_enforced") is True
+                and isolation.get("gateway", {}).get("refused") == 0
+                and isolation.get("gateway", {}).get("errors") == 0
+            ))
+        ),
     }
