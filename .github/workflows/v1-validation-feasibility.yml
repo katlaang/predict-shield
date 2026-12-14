@@ -71,6 +71,21 @@ jobs:
           docker logs ps-dvwa-db; exit 1
       - name: Validate, quarantine through the gated path, retest
         run: python experiment-f/defense-selection/feasibility_validation.py --output /tmp/v1-feasibility.json
+      - name: Assert isolated containment evidence, not patching
+        run: |
+          python - <<'PY'
+          import json
+          r = json.load(open("/tmp/v1-feasibility.json"))
+          s = r["summary"]
+          assert s["security_outcome"] == "EXPOSURE_CONTAINED", s
+          assert s["underlying_vulnerability_eliminated"] is False
+          assert s["ai_selected_response"] is False
+          assert s["operator_production_validation"] is False
+          for k in ("before_non_disruptive", "before_intrusive_sqli",
+                    "after_intrusive_sqli", "after_non_disruptive"):
+              assert r[k]["network_isolation"]["network_enforced"] is True
+          print("V1 feasibility: isolated exposure containment, no remediation or AI-value claim")
+          PY
       - name: Show findings
         if: always()
         run: |
@@ -91,7 +106,7 @@ jobs:
           echo "Scanner sandbox image: $digest"
       - name: Verify Docker denies direct networking in the scanner sandbox
         run: |
-          docker run --rm --network none "$PREDICT_SHIELD_SCANNER_IMAGE" python - <<'PY'
+          docker run --rm -i --network none "$PREDICT_SHIELD_SCANNER_IMAGE" python - <<'PY'
           import socket
           try:
               socket.create_connection(("1.1.1.1", 80), timeout=2)
