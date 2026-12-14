@@ -195,7 +195,10 @@ _TAGS = re.compile(r"^\s*tags:\s*(.+)$", re.M)
 
 def read_only_template(text: str) -> bool:
     """True when every request the template declares is GET or HEAD and it
-    uses only the http or ssl protocols."""
+    uses only the http or ssl protocols. This is a second filter only: a GET
+    can still have side effects on a vulnerable server (the ThinkPHP 6 file
+    write is triggered by a GET with a crafted cookie). The primary control is
+    NON_DISRUPTIVE_DIRS, which admits detection categories only."""
     if _ACTIVE_SECTIONS.search(text):
         return False
     methods = {m.upper() for m in _METHOD.findall(text)} | {m for m in _RAW_LINE.findall(text)}

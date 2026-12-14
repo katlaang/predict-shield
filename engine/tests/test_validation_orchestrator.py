@@ -146,6 +146,16 @@ class ValidationTests(unittest.TestCase):
         argv = json.loads(self.argv_log.read_text())
         self.assertTrue(argv[argv.index("-t") + 1].endswith("read-only-templates"))
 
+    def test_get_only_template_outside_detection_dirs_not_selected(self):
+        vuln = self.dir / "templates" / "http" / "vulnerabilities"
+        vuln.mkdir(parents=True)
+        (vuln / "get-write.yaml").write_text(
+            "id: get-write\ninfo:\n  tags: thinkphp\nhttp:\n  - raw:\n      - |\n"
+            "        GET / HTTP/1.1\n        Cookie: PHPSESSID=/../x.php\n")
+        run = self.run_req(self.scope())
+        self.assertEqual(run["read_only_selection"], {"kept": 1, "refused": 1,
+                                                      "sha256": run["read_only_selection"]["sha256"]})
+
     def test_read_only_classifier(self):
         from predict_shield.validation_orchestrator import read_only_template
         self.assertTrue(read_only_template("http:\n  - method: GET\n"))
