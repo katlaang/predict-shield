@@ -5,6 +5,9 @@ name: V1 validation feasibility (Nuclei on the DVWA lab)
 # approved quarantine removed it?
 
 on:
+  push:
+    branches:
+      - 'fix/v1-scope-outcomes-protocol-20261213'
   pull_request:
     paths:
       - 'engine/predict_shield/validation_orchestrator.py'
