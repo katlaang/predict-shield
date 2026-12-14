@@ -1,0 +1,54 @@
+name: Traced incident on real nginx, discovery through outcome
+
+on:
+  pull_request:
+    paths:
+      - 'experiment-b/traced-incident/**'
+      - 'engine/predict_shield/case_trace.py'
+      - 'engine/predict_shield/trace_api.py'
+      - 'engine/tests/test_case_trace.py'
+      - 'dashboard/trace.html'
+      - 'dashboard/trace.js'
+      - 'engine/predict_shield/event_cve_quarantine_handoff.py'
+      - '.github/workflows/traced-incident.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  traced-incident:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PYTHONPATH: engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install nginx, signatures and the frozen model's pinned stack
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y nginx
+          python -m pip install 'cryptography>=44,<50' 'scikit-learn==1.7.2' 'pandas==2.3.3' 'numpy==2.3.4' 'scipy==1.16.3'
+      - name: Case trace ledger and read-only API tests
+        run: python -m unittest engine.tests.test_case_trace -v
+      - name: Run the traced incidents and read them back through the API
+        run: |
+          python experiment-b/traced-incident/run.py traced-output > traced-incident-report.json
+          cat traced-incident-report.json
+          python - <<'PY'
+          import json
+          r = json.load(open("traced-incident-report.json"))
+          real, verified, rolled = r["cases"]
+          assert real["outcome"] == "NO_ACTION_NOT_APPLICABLE", real
+          assert verified["outcome"] == "CONTAINED_VERIFIED" and verified["http_after"] == [403, 200], verified
+          assert rolled["outcome"] == "CHANGE_ROLLED_BACK" and rolled["http_after"] == [200, 200], rolled
+          assert r["final_http"] == [200, 200]
+          assert r["api_unauthenticated_status"] == 401
+          assert r["all_traces_verified"]
+          assert len(r["api_cases"]) == 3
+          assert not r["exploit_used"] and not r["production_change_executed"]
+          print("PASS: three traced cases, all chains verified, API requires the token")
+          PY
