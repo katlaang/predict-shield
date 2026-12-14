@@ -284,7 +284,7 @@ jobs:
               assert s[n]["without_approval"] == "REFUSED", (n, s[n])
           q = s["quarantine-sqli"]
           assert q["final_status"] == "APPLIED_VERIFIED", r["incidents"]["quarantine-sqli"]["verification_reason"]
-          assert q["include_after"] == ["/vulnerabilities/sqli/"] and q["route_status_after"] == 403
+          assert q["include_after"] == ["/vulnerabilities/sqli"] and q["route_status_after"] == 403
           assert q["payloads_refused_after"] and set(q["other_pages_after"].values()) == {200}
           o = s["overbroad-quarantine"]
           assert o["final_status"] == "ROLLED_BACK" and o["include_after"] == [], o
