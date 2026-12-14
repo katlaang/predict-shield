@@ -6,6 +6,12 @@ the result with its acknowledgement in one transaction. Event processing is
 at-least-once; recorded assessment rows are idempotent per event. Neither
 path executes a remediation, contacts customer assets, or changes forecasts.
 
+KEV membership follows CISA's own catalog order (dateReleased, then
+catalogVersion), independent of the NVD cursor, so a slow poll cannot write an
+older KEV snapshot over a newer one (issue #244). One poller at a time holds a
+PostgreSQL advisory lock across fetch and commit, and every poll attempt,
+including failures, is logged.
+
 Requires psycopg >=3; installed only in the dedicated service workflow.
 """
 from __future__ import annotations
@@ -21,6 +27,8 @@ from .event_cve_intelligence import (
     CVE_ID, KEV, assess, canonical, fetch_modified, https_json, kev_index,
     parse_time,
 )
+
+POLL_LOCK_KEY = 0x5053_5449  # "PSTI": one NVD/KEV poller per database
 
 SOURCE = "nvd_modified"
 MAX_ATTEMPTS = 5
@@ -72,6 +80,26 @@ CREATE TABLE IF NOT EXISTS ti_assessments (
     report JSONB NOT NULL,
     report_sha256 TEXT NOT NULL,
     recorded_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS ti_source_version (
+    source TEXT PRIMARY KEY,
+    released_at TIMESTAMPTZ NOT NULL,
+    catalog_version TEXT NOT NULL,
+    payload_sha256 TEXT NOT NULL,
+    applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE ti_batches ADD COLUMN IF NOT EXISTS kev_released_at TIMESTAMPTZ;
+ALTER TABLE ti_batches ADD COLUMN IF NOT EXISTS kev_catalog_version TEXT;
+ALTER TABLE ti_batches ADD COLUMN IF NOT EXISTS kev_disposition TEXT;
+CREATE TABLE IF NOT EXISTS ti_poll_log (
+    id BIGSERIAL PRIMARY KEY,
+    outcome TEXT NOT NULL
+        CHECK (outcome IN ('COMMITTED', 'FAILED', 'SKIPPED_ANOTHER_POLLER')),
+    stage TEXT NOT NULL DEFAULT '',
+    window_start TIMESTAMPTZ,
+    window_end TIMESTAMPTZ,
+    detail TEXT NOT NULL DEFAULT '',
+    happened_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS ti_attempt_log (
     id BIGSERIAL PRIMARY KEY,
@@ -135,13 +163,59 @@ def _insert_event(conn, source: str, cve: str, document: dict) -> bool:
     return row is not None
 
 
-def commit_window(conn, start: datetime, end: datetime,
-                  nvd_records: list[dict], kev_payload: dict) -> int:
-    """All-or-nothing: event writes, KEV membership and cursor in one tx."""
+def kev_release(payload: dict) -> tuple[datetime, str]:
+    """CISA's own ordering for a KEV catalog snapshot. A snapshot without a
+    timezone-aware dateReleased and a catalogVersion is refused."""
+    if not isinstance(payload, dict):
+        raise ValueError("Invalid CISA KEV catalog")
+    version = payload.get("catalogVersion")
+    if not isinstance(version, str) or not version.strip():
+        raise ValueError("KEV snapshot has no catalogVersion; cannot order it")
+    try:
+        released = parse_time(payload.get("dateReleased"))
+    except (TypeError, ValueError):
+        raise ValueError("KEV snapshot has no valid dateReleased; cannot order it") from None
+    return released, version
+
+
+def _apply_kev(conn, kev_payload: dict, kev_set: set[str]) -> int:
+    inserted = 0
+    previous = {
+        row[0]: (row[1], row[2])
+        for row in conn.execute(
+            "SELECT cve,listed,payload_sha256 FROM ti_kev_membership").fetchall()
+    }
+    for entry in kev_payload["vulnerabilities"]:
+        cve = entry["cveID"]
+        digest = _digest(entry)
+        if previous.get(cve) != (True, digest):
+            inserted += int(_insert_event(
+                conn, "kev", cve, {"listed": True, "record": entry}))
+        conn.execute(
+            "INSERT INTO ti_kev_membership(cve,listed,payload_sha256) "
+            "VALUES (%s,TRUE,%s) ON CONFLICT(cve) DO UPDATE "
+            "SET listed=TRUE,payload_sha256=excluded.payload_sha256,updated_at=now()",
+            (cve, digest))
+    # Removal is an event, not silently retained as active exploitation.
+    for cve, (listed, _) in previous.items():
+        if listed and cve not in kev_set:
+            change = {"listed": False, "cveID": cve}
+            inserted += int(_insert_event(conn, "kev", cve, change))
+            conn.execute(
+                "UPDATE ti_kev_membership SET listed=FALSE,"
+                "payload_sha256=%s,updated_at=now() WHERE cve=%s",
+                (_digest(change), cve))
+    return inserted
+
+
+def _commit_window(conn, start: datetime, end: datetime,
+                   nvd_records: list[dict], kev_payload: dict) -> tuple[int, str]:
     if (start.tzinfo is None or end.tzinfo is None or
             not start < end or end - start > timedelta(days=2)):
         raise ValueError("Invalid bounded polling window")
     kev_set = kev_index(kev_payload)  # validate before any database mutation
+    released, version = kev_release(kev_payload)
+    kev_digest = _digest(kev_payload)
     nvd_ids = set()
     for record in nvd_records:
         if not isinstance(record, dict) or not CVE_ID.fullmatch(str(record.get("id", ""))):
@@ -149,7 +223,6 @@ def commit_window(conn, start: datetime, end: datetime,
         if record["id"] in nvd_ids:
             raise ValueError("Repeated CVE within one NVD response")
         nvd_ids.add(record["id"])
-    from psycopg.types.json import Jsonb
     inserted = 0
     with conn.transaction():
         # Lock cursor so concurrent ingesters cannot rewind the checkpoint.
@@ -160,67 +233,128 @@ def commit_window(conn, start: datetime, end: datetime,
             raise ValueError("Missing durable cursor")
         for record in nvd_records:
             inserted += int(_insert_event(conn, "nvd", record["id"], record))
-        # A slow concurrent poll may commit after a newer window. Do not
-        # let its older KEV snapshot regress current membership state.
+        # KEV freshness is CISA's release order, locked and compared on its
+        # own row. The NVD window end says nothing about which KEV snapshot
+        # is newer (issue #244).
+        # The cursor row lock above already serializes every commit, so the
+        # first-ever KEV row cannot be inserted twice.
+        stored = conn.execute(
+            "SELECT released_at,payload_sha256 FROM ti_source_version "
+            "WHERE source='kev' FOR UPDATE").fetchone()
+        if stored is None or released > stored[0]:
+            disposition = "APPLIED"
+            inserted += _apply_kev(conn, kev_payload, kev_set)
+            conn.execute(
+                "INSERT INTO ti_source_version(source,released_at,catalog_version,"
+                "payload_sha256) VALUES ('kev',%s,%s,%s) ON CONFLICT(source) DO UPDATE "
+                "SET released_at=excluded.released_at,catalog_version=excluded.catalog_version,"
+                "payload_sha256=excluded.payload_sha256,applied_at=now()",
+                (released, version, kev_digest))
+        elif released == stored[0]:
+            # Same release twice: identical is a no-op; different content
+            # under one release stamp is kept as evidence and not applied.
+            disposition = "UNCHANGED" if kev_digest == stored[1] else "CONFLICT_SAME_RELEASE"
+        else:
+            disposition = "STALE_SKIPPED"
         if end > cursor[0]:
-            previous = {
-                row[0]: (row[1], row[2])
-                for row in conn.execute(
-                    "SELECT cve,listed,payload_sha256 FROM ti_kev_membership").fetchall()
-            }
-            for entry in kev_payload["vulnerabilities"]:
-                cve = entry["cveID"]
-                digest = _digest(entry)
-                if previous.get(cve) != (True, digest):
-                    inserted += int(_insert_event(
-                        conn, "kev", cve, {"listed": True, "record": entry}))
-                conn.execute(
-                    "INSERT INTO ti_kev_membership(cve,listed,payload_sha256) "
-                    "VALUES (%s,TRUE,%s) ON CONFLICT(cve) DO UPDATE "
-                    "SET listed=TRUE,payload_sha256=excluded.payload_sha256,updated_at=now()",
-                    (cve, digest))
-            # Removal is an event, not silently retained as active exploitation.
-            for cve, (listed, _) in previous.items():
-                if listed and cve not in kev_set:
-                    change = {"listed": False, "cveID": cve}
-                    inserted += int(_insert_event(conn, "kev", cve, change))
-                    conn.execute(
-                        "UPDATE ti_kev_membership SET listed=FALSE,"
-                        "payload_sha256=%s,updated_at=now() WHERE cve=%s",
-                        (_digest(change), cve))
-            if end > cursor[0]:
-                conn.execute(
-                    "UPDATE ti_cursor SET watermark=%s,changed_at=now() WHERE source=%s",
-                    (end, SOURCE))
+            conn.execute(
+                "UPDATE ti_cursor SET watermark=%s,changed_at=now() WHERE source=%s",
+                (end, SOURCE))
         conn.execute(
             "INSERT INTO ti_batches(window_start,window_end,nvd_sha256,kev_sha256,"
-            "fetched_nvd_count,ingested_event_count) VALUES(%s,%s,%s,%s,%s,%s)",
-            (start, end, _digest(nvd_records), _digest(kev_payload),
-             len(nvd_records), inserted))
-    return inserted
+            "fetched_nvd_count,ingested_event_count,kev_released_at,"
+            "kev_catalog_version,kev_disposition) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            (start, end, _digest(nvd_records), kev_digest,
+             len(nvd_records), inserted, released, version, disposition))
+    return inserted, disposition
+
+
+def commit_window(conn, start: datetime, end: datetime,
+                  nvd_records: list[dict], kev_payload: dict) -> int:
+    """All-or-nothing: event writes, KEV membership and cursor in one tx."""
+    return _commit_window(conn, start, end, nvd_records, kev_payload)[0]
+
+
+def _log_poll(conn, outcome: str, *, stage: str = "", start=None, end=None,
+              detail: str = "") -> None:
+    conn.execute(
+        "INSERT INTO ti_poll_log(outcome,stage,window_start,window_end,detail) "
+        "VALUES (%s,%s,%s,%s,%s)", (outcome, stage, start, end, detail[:500]))
 
 
 def poll(conn, *, through: datetime, max_windows: int = 2,
          lookback: timedelta = timedelta(minutes=30),
-         fetch_nvd=fetch_modified, fetch_kev=lambda: https_json(KEV)) -> list[dict]:
-    """Advance from the durable watermark; each 1-day chunk fully committed."""
+         fetch_nvd=fetch_modified, fetch_kev=lambda: https_json(KEV)) -> dict:
+    """Advance from the durable watermark; each 1-day chunk fully committed.
+
+    One poller at a time: a session advisory lock is held across fetch and
+    commit, and a second poller returns without fetching. A failed fetch or
+    commit is logged and re-raised; the cursor does not move and
+    `caught_up` is only ever reported by a run that reached `through`."""
     if (through.tzinfo is None or not 1 <= max_windows <= 30 or
             not timedelta(0) <= lookback <= timedelta(hours=2)):
         raise ValueError("Invalid poll bounds")
-    outcome = []
-    for _ in range(max_windows):
-        current = watermark(conn)
-        if current >= through:
-            break
-        end = min(current + timedelta(days=1), through)
-        start = current - lookback
-        # No cursor advancement when either upstream fetch fails.
-        nvd = fetch_nvd(start, end)
-        kev = fetch_kev()
-        new = commit_window(conn, start, end, nvd, kev)
-        outcome.append({"start": start.isoformat(), "end": end.isoformat(),
-                        "nvd_records": len(nvd), "new_events": new})
-    return outcome
+    got = conn.execute("SELECT pg_try_advisory_lock(%s)", (POLL_LOCK_KEY,)).fetchone()[0]
+    if not got:
+        _log_poll(conn, "SKIPPED_ANOTHER_POLLER")
+        return {"status": "SKIPPED_ANOTHER_POLLER", "windows": [], "caught_up": False}
+    try:
+        windows = []
+        for _ in range(max_windows):
+            current = watermark(conn)
+            if current >= through:
+                break
+            end = min(current + timedelta(days=1), through)
+            start = current - lookback
+            stage = "nvd"
+            try:
+                # No cursor advancement when either upstream fetch fails.
+                nvd = fetch_nvd(start, end)
+                stage = "kev"
+                kev = fetch_kev()
+                stage = "commit"
+                new, disposition = _commit_window(conn, start, end, nvd, kev)
+            except Exception as exc:
+                _log_poll(conn, "FAILED", stage=stage, start=start, end=end,
+                          detail=type(exc).__name__ + ": " + str(exc))
+                raise
+            _log_poll(conn, "COMMITTED", start=start, end=end,
+                      detail="kev " + disposition)
+            windows.append({"start": start.isoformat(), "end": end.isoformat(),
+                            "nvd_records": len(nvd), "new_events": new,
+                            "kev": disposition})
+        final = watermark(conn)
+        return {"status": "OK", "windows": windows, "watermark": _utc(final),
+                "caught_up": final >= through}
+    finally:
+        conn.execute("SELECT pg_advisory_unlock(%s)", (POLL_LOCK_KEY,))
+
+
+def _utc(value: datetime) -> str:
+    return value.astimezone(timezone.utc).isoformat()
+
+
+def freshness(conn, *, through: datetime) -> dict:
+    """Read-only status. Reports lag and the last failure; never claims to be
+    caught up while the cursor is behind or the latest attempt failed."""
+    mark = watermark(conn)
+    kev = conn.execute(
+        "SELECT released_at,catalog_version FROM ti_source_version "
+        "WHERE source='kev'").fetchone()
+    last = conn.execute(
+        "SELECT outcome,stage,detail,happened_at FROM ti_poll_log "
+        "WHERE outcome<>'SKIPPED_ANOTHER_POLLER' ORDER BY id DESC LIMIT 1").fetchone()
+    last_failed = bool(last and last[0] == "FAILED")
+    return {
+        "watermark": _utc(mark),
+        "nvd_lag_seconds": max(0, int((through - mark).total_seconds())),
+        "kev_released_at": _utc(kev[0]) if kev else None,
+        "kev_catalog_version": kev[1] if kev else None,
+        "last_attempt": None if last is None else {
+            "outcome": last[0], "stage": last[1], "detail": last[2],
+            "at": _utc(last[3])},
+        "caught_up": mark >= through and not last_failed,
+    }
 
 
 def claim(conn, *, at: datetime | None = None,
@@ -335,6 +469,9 @@ def build_review(conn, event: dict) -> dict:
     membership = conn.execute(
         "SELECT listed FROM ti_kev_membership WHERE cve=%s", (cve,)).fetchone()
     is_kev = bool(membership and membership[0])
+    kev_version = conn.execute(
+        "SELECT released_at,catalog_version FROM ti_source_version "
+        "WHERE source='kev'").fetchone()
     if event["source"] == "nvd":
         report = assess([event["payload"]], {cve} if is_kev else set(), [])
         status = "REVIEW_APPLICABILITY"
@@ -350,6 +487,12 @@ def build_review(conn, event: dict) -> dict:
         "event_id": event["id"], "cve": cve, "source": event["source"],
         "review_status": status, "assessment": report,
         "action_executed": False, "asset_vulnerability_confirmed": False,
+        # Membership is read when the review runs, which can be later than
+        # the event; the snapshot used is recorded so the two can be told apart.
+        "kev_membership_basis": "CURRENT_AT_REVIEW",
+        "kev_snapshot": None if not kev_version else {
+            "released_at": _utc(kev_version[0]),
+            "catalog_version": kev_version[1]},
     }
 
 
@@ -379,6 +522,8 @@ def main() -> None:
     poll_cli.add_argument("--bootstrap", help="Required on first run, ISO8601 with timezone")
     poll_cli.add_argument("--through", help="UTC checkpoint upper bound; default now - five minutes")
     poll_cli.add_argument("--max-windows", type=int, default=2)
+    status_cli = sub.add_parser("status")
+    status_cli.add_argument("--through", help="UTC time to measure lag against; default now")
     worker_cli = sub.add_parser("work")
     worker_cli.add_argument("--limit", type=int, default=100)
     replay_cli = sub.add_parser("replay-dead")
@@ -396,6 +541,9 @@ def main() -> None:
                 datetime.now(timezone.utc) - timedelta(minutes=5))
             print(json.dumps(poll(conn, through=through,
                                   max_windows=args.max_windows), sort_keys=True))
+        elif args.command == "status":
+            through = parse_time(args.through) if args.through else datetime.now(timezone.utc)
+            print(json.dumps(freshness(conn, through=through), sort_keys=True))
         elif args.command == "work":
             print(json.dumps(work(conn, limit=args.limit), sort_keys=True))
         else:
