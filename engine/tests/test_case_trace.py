@@ -130,6 +130,23 @@ class CaseTraceTests(unittest.TestCase):
             self.assertFalse(ok)
             self.assertIn(expect, reason)
 
+    def test_damaged_files_never_break_the_case_list(self):
+        full_case(CaseTrace(self.root, "good"))
+        (self.root / "binary.jsonl").write_bytes(b"\xff\xfe\x00")
+        (self.root / "nan.jsonl").write_text('{"stage": "DISCOVERED", "evidence": {"x": NaN}}\n')
+        (self.root / "array.jsonl").write_text("[1, 2]\n")
+        (self.root / "wrongtypes.jsonl").write_text(
+            '{"stage": 5, "evidence": "s", "relies_on": {}, "record_sha256": 1, "recorded_at": 2}\n')
+        (self.root / "bad name.jsonl").write_text("{}\n")
+        cases = {c["case_id"]: c for c in list_cases(self.root)}
+        self.assertNotIn("bad name", cases)
+        self.assertTrue(cases["good"]["verified"])
+        self.assertEqual(cases["good"]["outcome"], "NO_ACTION_NOT_APPLICABLE")
+        for name in ("binary", "nan", "array", "wrongtypes"):
+            self.assertFalse(cases[name]["verified"], name)
+            self.assertIsNone(cases[name]["stage"])
+            self.assertFalse(CaseTrace(self.root, name).export()["verified"])
+
     def test_bad_case_ids_refused(self):
         for bad in ("", "../x", "a/b", "x" * 200):
             with self.assertRaises(ValueError):

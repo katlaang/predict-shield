@@ -69,15 +69,23 @@ class CaseTrace:
     def records(self) -> list[dict]:
         if not self.path.exists():
             return []
+        try:
+            text = self.path.read_bytes().decode("utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise CaseTraceCorrupt("trace file is unreadable or not UTF-8") from exc
+
+        def no_constants(name):  # NaN and Infinity are never valid evidence
+            raise ValueError("non-finite number " + name)
+
         records = []
-        for index, line in enumerate(self.path.read_text("utf-8").splitlines()):
+        for index, line in enumerate(text.splitlines()):
             if not line.strip():
                 continue
             try:
-                record = json.loads(line)
+                record = json.loads(line, parse_constant=no_constants)
                 if not isinstance(record, dict):
                     raise ValueError("not an object")
-            except (json.JSONDecodeError, ValueError) as exc:
+            except (ValueError, RecursionError) as exc:
                 raise CaseTraceCorrupt(f"record {index}: malformed trace JSON") from exc
             records.append(record)
         return records
@@ -127,6 +135,14 @@ class CaseTrace:
 
     def verify(self) -> tuple[bool, str]:
         try:
+            return self._verify()
+        except CaseTraceCorrupt as exc:
+            return False, str(exc)
+        except (TypeError, ValueError, AttributeError, KeyError, RecursionError) as exc:
+            return False, "malformed trace record: " + type(exc).__name__
+
+    def _verify(self) -> tuple[bool, str]:
+        try:
             records = self.records()
         except CaseTraceCorrupt as exc:
             return False, str(exc)
@@ -174,23 +190,40 @@ class CaseTrace:
         }
 
 
+def _summary(root: Path, case_id: str) -> dict:
+    trace = CaseTrace(root, case_id)
+    ok, reason = trace.verify()
+    if not ok:
+        # An unverified trace contributes no stage, outcome or times: its
+        # contents are not evidence, and other cases must still list.
+        return {"case_id": case_id, "verified": False, "verification": reason,
+                "records": None, "stage": None, "outcome": None,
+                "opened_at": None, "updated_at": None}
+    records = trace.records()
+    last = records[-1] if records else {}
+    return {
+        "case_id": case_id, "verified": True, "verification": reason,
+        "records": len(records), "stage": last.get("stage"),
+        "outcome": last["evidence"].get("outcome") if last.get("stage") == "CLOSED" else None,
+        "opened_at": records[0]["recorded_at"] if records else None,
+        "updated_at": last.get("recorded_at"),
+    }
+
+
 def list_cases(root) -> list[dict]:
+    """One summary per trace file. A damaged or unreadable trace is listed as
+    unverified and never stops the other cases from listing. Files whose
+    names are not valid case ids are skipped; they cannot be fetched."""
     root = Path(root)
     out = []
     for path in sorted(root.glob("*.jsonl")) if root.exists() else []:
-        trace = CaseTrace(root, path.stem)
-        ok, reason = trace.verify()
+        if not CASE_ID.fullmatch(path.stem):
+            continue
         try:
-            records = trace.records()
-        except CaseTraceCorrupt:
-            records = []
-        out.append({
-            "case_id": path.stem, "verified": ok, "verification": reason,
-            "records": len(records),
-            "stage": records[-1].get("stage") if records else None,
-            "outcome": records[-1]["evidence"].get("outcome")
-            if ok and records and records[-1].get("stage") == "CLOSED" else None,
-            "opened_at": records[0].get("recorded_at") if records else None,
-            "updated_at": records[-1].get("recorded_at") if records else None,
-        })
+            out.append(_summary(root, path.stem))
+        except Exception as exc:  # defensive: verify() already fails closed
+            out.append({"case_id": path.stem, "verified": False,
+                        "verification": "unreadable trace: " + type(exc).__name__,
+                        "records": None, "stage": None, "outcome": None,
+                        "opened_at": None, "updated_at": None})
     return out
