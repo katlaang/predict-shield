@@ -187,7 +187,7 @@ class ScannerPin:
 
 NON_DISRUPTIVE_DIRS = ("http/technologies", "http/exposed-panels", "http/exposures/configs",
                        "http/misconfiguration/http-missing-security-headers.yaml", "ssl")
-_METHOD = re.compile(r"^\s*method:\s*([A-Za-z]+)\s*$", re.M)
+_METHOD = re.compile(r"^[\s-]*method:\s*([A-Za-z]+)\s*$", re.M)
 _RAW_LINE = re.compile(r"^\s*(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS|TRACE|CONNECT)\s+\S+\s+HTTP/", re.M)
 _ACTIVE_SECTIONS = re.compile(r"^(code|javascript|headless|network|tcp|file|dns|whois|flow|multi):", re.M)
 _TAGS = re.compile(r"^\s*tags:\s*(.+)$", re.M)
