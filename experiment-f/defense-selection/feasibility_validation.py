@@ -110,8 +110,52 @@ def main() -> None:
         "templates_sha256": before["templates_sha256"],
         "scanner_binary_sha256": before["scanner_binary_sha256"],
     }
+    # An nginx gateway quarantine is exposure containment, not removal
+    # of the upstream application's vulnerable code.
+    summary = report["summary"]
+    checks = ("before_non_disruptive", "before_intrusive_sqli",
+              "after_intrusive_sqli", "after_non_disruptive")
+    protected = (
+        summary["sqli_findings_before"] >= 1
+        and summary["sqli_findings_after"] == 0
+        and summary["change_status"] == "APPLIED_VERIFIED"
+        and all(code == 403 for code in summary["route_probe_status_after"].values())
+        and summary["all_runs_complete"]
+        and all(report[k].get("network_isolation", {}).get("network_enforced", False)
+                for k in checks)
+    )
+    summary["security_outcome"] = "EXPOSURE_CONTAINED" if protected else "INDETERMINATE"
+    summary["underlying_vulnerability_eliminated"] = False
+    summary["ai_selected_response"] = False
+    summary["operator_production_validation"] = False
+    summary["security_outcome_basis"] = (
+        "Verified gateway isolation; the upstream SQL injection was not patched."
+        if protected else "Containment or network isolation was not independently established."
+    )
+    summary["verification_conditions"] = {
+        "sqli_found_before": summary["sqli_findings_before"] >= 1,
+        "sqli_not_exposed_after": summary["sqli_findings_after"] == 0,
+        "gated_change_verified": summary["change_status"] == "APPLIED_VERIFIED",
+        "quarantined_subpaths_blocked": all(code == 403 for code in summary["route_probe_status_after"].values()),
+        "scanner_executions_complete": summary["all_runs_complete"],
+        "gateway_network_enforced": all(report[k].get("network_isolation", {}).get("network_enforced", False) for k in checks),
+        "gateway_no_transport_errors": all(report[k].get("network_isolation", {}).get("gateway", {}).get("errors", 1) == 0 for k in checks),
+    }
+    summary["failed_verification_conditions"] = [k for k, passed in summary["verification_conditions"].items() if not passed]
+    summary["gateway_denials_by_scan"] = {
+        k: report[k].get("network_isolation", {}).get("gateway", {}).get("refused", 0)
+        for k in checks
+    }
+    summary["scan_coverage"] = {
+        k: "PARTIAL_SCOPE_REFUSALS" if report[k].get("coverage_limited") else "NO_GATEWAY_DENIALS"
+        for k in checks
+    }
+    protected = protected and not summary["failed_verification_conditions"]
+    summary["security_outcome"] = "EXPOSURE_CONTAINED" if protected else "INDETERMINATE"
     args.output.write_text(json.dumps(report, indent=1, sort_keys=True, default=str) + "\n")
-    print(json.dumps(report["summary"], indent=1, sort_keys=True))
+    print(json.dumps(summary, indent=1, sort_keys=True), flush=True)
+    if not protected:
+        raise AssertionError("V1 feasibility failed: " + ",".join(summary["failed_verification_conditions"]))
 
 
 if __name__ == "__main__":

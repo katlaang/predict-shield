@@ -86,7 +86,7 @@ def in_scope(url: str, prefixes: list[str]) -> bool:
         s, h, p, base = _prefix_ok(prefix)
         if (scheme, host, port) != (s, h, p):
             continue
-        if path == base or base.endswith("/") and path.startswith(base) or \
+        if path in (base, base.rstrip("/") or "/") or \
                 path.startswith(base.rstrip("/") + "/"):
             return True
     return False
@@ -300,8 +300,16 @@ def parse_results(text: str, scope: AuthorizedScope) -> tuple[list[dict], list[d
     return findings, outside
 
 
+def scanner_input_url(url: str) -> str:
+    """Avoid template-created // paths while retaining original signed URL."""
+    parts = urlsplit(url)
+    if len(parts.path) > 1 and url.endswith("/"):
+        return url[:-1]
+    return url
+
+
 def run_validation(pin: ScannerPin, scope: AuthorizedScope, req: ValidationRequest, *,
-                   now: datetime | None = None, runner=subprocess.run) -> dict:
+                   now: datetime | None = None, runner=None) -> dict:
     now = now or datetime.now(timezone.utc)
     scope.allows(req.tier, now)
     if not req.targets or any(not in_scope(t, list(scope.targets)) for t in req.targets):
@@ -309,7 +317,8 @@ def run_validation(pin: ScannerPin, scope: AuthorizedScope, req: ValidationReque
     binary_sha, templates_sha = pin.check()
     with tempfile.TemporaryDirectory(prefix="ps-validate-") as folder:
         targets_file, output = Path(folder) / "targets.txt", Path(folder) / "out.jsonl"
-        targets_file.write_text("\n".join(req.targets) + "\n")
+        scanner_targets = tuple(scanner_input_url(t) for t in req.targets)
+        targets_file.write_text("\n".join(scanner_targets) + "\n")
         output.touch()
         selected, selection = None, None
         if req.tier == NON_DISRUPTIVE:
@@ -320,22 +329,51 @@ def run_validation(pin: ScannerPin, scope: AuthorizedScope, req: ValidationReque
                 raise RuntimeError("No read-only templates available for a non-disruptive run")
         argv = build_argv(pin, scope, req, targets_file, output, selected)
         started = datetime.now(timezone.utc)
-        try:
-            proc = runner(argv, capture_output=True, text=True, timeout=scope.max_minutes * 60,
-                          env={"PATH": os.environ.get("PATH", ""), "HOME": folder})
-            exit_code, timed_out = proc.returncode, False
-        except subprocess.TimeoutExpired:
-            exit_code, timed_out = None, True
+        if runner is None:
+            # Actual execution: isolate the scanner's entire network stack.
+            # The Unix gateway validates every HTTP destination before connect.
+            from .scoped_egress import run_scanner_in_no_network_container
+            real_now = datetime.now(timezone.utc)
+            scope.allows(req.tier, real_now)
+            remaining = int((scope.not_after - real_now).total_seconds())
+            if remaining <= 0:
+                raise PermissionError("Authorized scan window has ended")
+            proc, isolation = run_scanner_in_no_network_container(
+                pin=pin, scope=scope, argv=argv, workdir=Path(folder),
+                timeout=min(scope.max_minutes * 60, remaining), tier=req.tier)
+            exit_code = None if proc is None else proc.returncode
+            timed_out = isolation["timed_out"]
+        else:
+            # Explicit dependency-injection seam for offline unit tests only.
+            # Never use this path to claim authorized or scoped live scanning.
+            isolation = {"network_enforced": False, "unit_test_runner": True}
+            try:
+                proc = runner(argv, capture_output=True, text=True,
+                              timeout=scope.max_minutes * 60,
+                              env={"PATH": os.environ.get("PATH", ""), "HOME": folder})
+                exit_code, timed_out = proc.returncode, False
+            except subprocess.TimeoutExpired:
+                exit_code, timed_out = None, True
         findings, outside = parse_results(output.read_text(), scope)
     return {
         "schema": "predict-shield/validation-run/1",
         "check_id": req.check_id, "tier": req.tier, "scope_id": scope.scope_id,
         "scope_document_sha256": scope.document_sha256, "environment": scope.environment,
-        "targets": list(req.targets), "tags": list(req.tags),
+        "targets": list(req.targets), "scanner_targets": list(scanner_targets),
+        "tags": list(req.tags),
         "scanner_binary_sha256": binary_sha, "templates_sha256": templates_sha,
         "read_only_selection": selection,
         "argv": [a if not a.startswith(str(Path(folder))) else "<tmp>" for a in argv],
         "started_at": started.isoformat(), "exit_code": exit_code, "timed_out": timed_out,
         "findings": findings, "outside_scope": outside,
-        "complete": exit_code == 0 and not timed_out and not outside,
+        "network_isolation": isolation,
+        "coverage_limited": isolation.get("gateway", {}).get("refused", 0) > 0,
+        "coverage_note": "Refusals are blocked before reaching the target and reduce scan coverage" if isolation.get("gateway", {}).get("refused", 0) else "No gateway denials observed",
+        "complete": (
+            exit_code == 0 and not timed_out and not outside
+            and (isolation.get("unit_test_runner") or (
+                isolation.get("network_enforced") is True
+                and isolation.get("gateway", {}).get("errors") == 0
+            ))
+        ),
     }

@@ -5,6 +5,9 @@ name: V1 validation feasibility (Nuclei on the DVWA lab)
 # approved quarantine removed it?
 
 on:
+  push:
+    branches:
+      - 'fix/v1-scope-outcomes-protocol-20261213'
   pull_request:
     paths:
       - 'engine/predict_shield/validation_orchestrator.py'
@@ -34,7 +37,7 @@ jobs:
           sudo systemctl stop nginx || true
           pip install 'cryptography>=42'
       - name: Unit tests
-        run: python -m unittest engine.tests.test_validation_orchestrator -v
+        run: python -m unittest engine.tests.test_validation_orchestrator engine.tests.test_scoped_egress -v
       - name: Download Nuclei and verify it against the release checksums
         env:
           GH_TOKEN: ${{ github.token }}
@@ -55,6 +58,24 @@ jobs:
           git clone -q --depth 1 https://github.com/projectdiscovery/nuclei-templates "$RUNNER_TEMP/nuclei-templates"
           echo "TEMPLATES_COMMIT=$(git -C "$RUNNER_TEMP/nuclei-templates" rev-parse HEAD)"
           echo "NUCLEI_TEMPLATES=$RUNNER_TEMP/nuclei-templates" >> "$GITHUB_ENV"
+      - name: Pin the no-network scanner sandbox image for feasibility
+        run: |
+          docker pull python:3.12-slim
+          digest=$(docker image inspect python:3.12-slim --format '{{index .RepoDigests 0}}')
+          echo "$digest" | grep -Eq '^python@sha256:[0-9a-f]{64}$'
+          echo "PREDICT_SHIELD_SCANNER_IMAGE=$digest" >> "$GITHUB_ENV"
+          echo "Scanner sandbox image: $digest"
+      - name: Prove scanner container lacks direct internet egress
+        run: |
+          docker run --rm -i --network none "$PREDICT_SHIELD_SCANNER_IMAGE" python - <<'PY'
+          import socket
+          try:
+              socket.create_connection(("1.1.1.1", 80), timeout=2)
+          except OSError:
+              print("Confirmed direct outbound networking is denied")
+          else:
+              raise SystemExit("Network isolation FAILURE")
+          PY
       - name: Start a disposable MariaDB on loopback
         run: |
           docker run -d --name ps-dvwa-db -p 127.0.0.1:3306:3306 \
@@ -67,6 +88,23 @@ jobs:
           docker logs ps-dvwa-db; exit 1
       - name: Validate, quarantine through the gated path, retest
         run: python experiment-f/defense-selection/feasibility_validation.py --output /tmp/v1-feasibility.json
+      - name: Assert truthful, network-isolated containment classification
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open("/tmp/v1-feasibility.json"))
+          s=r["summary"]
+          assert s["security_outcome"] == "EXPOSURE_CONTAINED", s
+          assert s["underlying_vulnerability_eliminated"] is False
+          assert s["ai_selected_response"] is False
+          assert s["operator_production_validation"] is False
+          for key in ("before_non_disruptive", "before_intrusive_sqli",
+                      "after_intrusive_sqli", "after_non_disruptive"):
+              assert r[key]["network_isolation"]["network_enforced"] is True
+              assert r[key]["network_isolation"]["gateway"]["refused"] == 0
+              assert r[key]["network_isolation"]["gateway"]["errors"] == 0
+          print("Verified lab exposure containment only; no AI-value claim")
+          PY
       - name: Show findings
         if: always()
         run: |
