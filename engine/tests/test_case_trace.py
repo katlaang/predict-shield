@@ -74,6 +74,21 @@ class CaseTraceTests(unittest.TestCase):
         self.assertFalse(cases["damaged-case"]["verified"])
         self.assertIn("malformed trace JSON", cases["damaged-case"]["verification"])
 
+    def test_structurally_incomplete_json_case_does_not_break_api(self):
+        good = CaseTrace(self.root, "good-structural")
+        full_case(good)
+        bad = CaseTrace(self.root, "bad-structural")
+        bad.path.write_text("{}\n")
+        ok, reason = bad.verify()
+        self.assertFalse(ok)
+        self.assertIn("malformed trace record structure", reason)
+        self.assertFalse(bad.export()["verified"])
+        self.assertFalse(bad.export()["closed"])
+        cases = {case["case_id"]: case for case in list_cases(self.root)}
+        self.assertTrue(cases["good-structural"]["verified"])
+        self.assertFalse(cases["bad-structural"]["verified"])
+        self.assertIsNone(cases["bad-structural"]["stage"])
+
     def test_stage_order_enforced(self):
         trace = CaseTrace(self.root, "case-2")
         with self.assertRaises(ValueError):

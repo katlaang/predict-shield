@@ -209,6 +209,30 @@ class SignedHandoffTests(unittest.TestCase):
         second = self.go(expected=refreshed, approval=approval)
         self.assertEqual(second["status"], "REFUSED")
 
+    def test_unserializable_signed_verifier_attestation_rolls_back(self):
+        for index, bad in enumerate((float("nan"), object())):
+            with self.subTest(bad_type=type(bad).__name__):
+                self.file.write_text(self.current)
+                case = self.case(change_id=f"bad-attestation-{index}")
+                prepared = self.preview(case)
+                def bad_verifier(*, challenge, change_digest, target_id):
+                    response = sign_verification(
+                        private_key=self.verifier_key, verifier_id="verifier",
+                        target_id=target_id, change_digest=change_digest,
+                        challenge=challenge, outcome=Outcome.VERIFIED,
+                        reason="not accepted", observed_at=NOW)
+                    response["detail"] = {"invalid": bad}
+                    return response
+                result = self.go(case=case, expected=prepared, approval=self.approve(prepared),
+                                 verifier=bad_verifier)
+                self.assertEqual(result["status"], "ROLLED_BACK")
+                self.assertTrue(result["restored_to_snapshot"])
+                self.assertEqual(self.file.read_text(), self.current)
+                self.assertTrue(self.audit.verify_chain())
+                last_attestation = [r for r in self.audit.records()
+                                    if r["status"] == "VERIFICATION_ATTESTATION"][-1]
+                self.assertTrue(last_attestation["attestation"]["unserializable_response_redacted"])
+
     def test_stale_plan_cannot_erase_new_protective_route(self):
         p = self.preview()
         newer = render_nginx_quarantine(["/prior", "/another"])

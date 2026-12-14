@@ -132,8 +132,12 @@ class CaseTrace:
             return False, str(exc)
         previous, stage, seen = GENESIS, None, set()
         for index, record in enumerate(records):
-            if not isinstance(record.get("evidence"), dict) or not isinstance(record.get("relies_on"), list):
-                return False, f"record {index}: malformed evidence or dependencies"
+            if (not isinstance(record.get("evidence"), dict)
+                    or not isinstance(record.get("relies_on"), list)
+                    or not isinstance(record.get("stage"), str)
+                    or not isinstance(record.get("record_sha256"), str)
+                    or not isinstance(record.get("recorded_at"), str)):
+                return False, f"record {index}: malformed trace record structure"
             body = {k: v for k, v in record.items() if k != "record_sha256"}
             if _sha(record.get("evidence")) != record.get("evidence_sha256"):
                 return False, f"record {index}: evidence edited"
@@ -157,14 +161,15 @@ class CaseTrace:
             records = self.records()
         except CaseTraceCorrupt:
             records = []  # Never publish a corrupt row as verified evidence.
-        closed = bool(records) and records[-1]["stage"] == "CLOSED"
+        last = records[-1] if records else {}
+        closed = bool(ok and last.get("stage") == "CLOSED")
         return {
             "schema": "predict-shield/case-trace/1",
             "case_id": self.case_id,
             "verified": ok, "verification": reason,
-            "head_sha256": records[-1]["record_sha256"] if records else GENESIS,
+            "head_sha256": last.get("record_sha256") or GENESIS,
             "closed": closed,
-            "outcome": records[-1]["evidence"].get("outcome") if closed else None,
+            "outcome": last["evidence"].get("outcome") if closed else None,
             "records": records,
         }
 
@@ -182,10 +187,10 @@ def list_cases(root) -> list[dict]:
         out.append({
             "case_id": path.stem, "verified": ok, "verification": reason,
             "records": len(records),
-            "stage": records[-1]["stage"] if records else None,
+            "stage": records[-1].get("stage") if records else None,
             "outcome": records[-1]["evidence"].get("outcome")
-            if records and records[-1]["stage"] == "CLOSED" else None,
-            "opened_at": records[0]["recorded_at"] if records else None,
-            "updated_at": records[-1]["recorded_at"] if records else None,
+            if ok and records and records[-1].get("stage") == "CLOSED" else None,
+            "opened_at": records[0].get("recorded_at") if records else None,
+            "updated_at": records[-1].get("recorded_at") if records else None,
         })
     return out

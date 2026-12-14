@@ -427,7 +427,20 @@ def apply_change(*, plan: dict, spec: ChangeSpec, target: RegisteredTarget, adap
             return audit_log.append(dict(base, status="ACTIVATION_FAILED_RESTORED", reason=str(exc),
                                          restored=_sha256(adapter.read().encode()) == snapshot_sha))
         audit_log.append(dict(base, status="APPLIED_PENDING_VERIFICATION", diff=diff))
-    verification = verify()
+    try:
+        verification = verify()
+        if (not isinstance(verification, Verification)
+                or not isinstance(verification.outcome, Outcome)
+                or not isinstance(verification.reason, str)
+                or not isinstance(verification.detail, dict)):
+            raise TypeError("verification callback did not return a valid Verification")
+    except Exception as exc:
+        # A verifier or its audit persistence may fail *after* activation.
+        # Such failures cannot suppress rollback. Avoid attacker data in error log.
+        verification = Verification(
+            Outcome.NOT_VERIFIED,
+            "verification callback failed: " + type(exc).__name__,
+            {"verification_exception": type(exc).__name__})
     if verification.outcome is Outcome.VERIFIED:
         return audit_log.append(dict(base, status="APPLIED_VERIFIED", verification=verification.outcome.value,
                                      verification_reason=verification.reason, verification_detail=verification.detail))

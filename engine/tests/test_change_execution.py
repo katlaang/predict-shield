@@ -107,6 +107,17 @@ class ChangeExecutionTests(unittest.TestCase):
         self.assertEqual(adapter.content, OLD)
         self.assertEqual(adapter.activations, 2)
 
+    def test_verifier_exception_after_activation_cannot_prevent_rollback(self):
+        adapter = MemoryAdapter()
+        def failed_audit_or_verifier():
+            raise ValueError("unexpected untrusted verification content")
+        record = self.run_change(adapter=adapter, verify=failed_audit_or_verifier)
+        self.assertEqual(record["status"], "ROLLED_BACK")
+        self.assertTrue(record["restored_to_snapshot"])
+        self.assertEqual(adapter.content, OLD)
+        self.assertEqual(adapter.activations, 2)
+        self.assertTrue(self.log.verify_chain())
+
     def test_indeterminate_verification_also_rolls_back(self):
         record = self.run_change(verify=lambda: Verification(Outcome.INDETERMINATE, "canary not seen"))
         self.assertEqual(record["status"], "ROLLED_BACK")

@@ -362,6 +362,7 @@ def check_attestation(attestation, trust: TrustRegistry, *, target_id: str,
         return refuse("invalid signature encoding")
     body = {k: v for k, v in attestation.items() if k != "signature"}
     try:
+        json.dumps(body, allow_nan=False)
         signed_bytes = canonical(body)
     except (TypeError, ValueError, OverflowError):
         return refuse("attestation cannot be canonically serialized")
@@ -437,9 +438,19 @@ def dispatch(case: HandoffCase, *, trust: TrustRegistry, expected: PreparedChang
                                       change_digest=digest, reason=str(exc)[-300:]))
             result = check_attestation(attestation, trust, target_id=target.target_id,
                                        change_digest=digest, challenge=challenge)
+            # The response is untrusted, even when it looks like a dictionary.
+            # Never let NaN, non-JSON objects, or recursive values make the
+            # audit append raise after nginx has already been activated.
+            audit_attestation = None
+            if isinstance(attestation, dict):
+                try:
+                    json.dumps(attestation, allow_nan=False)
+                    audit_attestation = attestation
+                except (TypeError, ValueError, OverflowError, RecursionError):
+                    audit_attestation = {"unserializable_response_redacted": True}
             audit_log.append(dict(base, status="VERIFICATION_ATTESTATION",
                                   change_digest=digest, challenge=challenge,
-                                  attestation=attestation if isinstance(attestation, dict) else None,
+                                  attestation=audit_attestation,
                                   accepted_outcome=result.outcome.value,
                                   accepted_reason=result.reason))
             return result
