@@ -1,0 +1,84 @@
+name: V1 validation feasibility (Nuclei on the DVWA lab)
+
+# Not a registered study. Sizes the V1 defense-selection protocol: does a
+# pinned scanner validate the DVWA weakness, and does its retest confirm the
+# approved quarantine removed it?
+
+on:
+  pull_request:
+    paths:
+      - 'engine/predict_shield/validation_orchestrator.py'
+      - 'engine/tests/test_validation_orchestrator.py'
+      - 'experiment-f/defense-selection/**'
+      - '.github/workflows/v1-validation-feasibility.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  feasibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      PYTHONPATH: engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PHP, nginx and the signature library
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y php-cli php-mysql nginx-light
+          sudo systemctl stop nginx || true
+          pip install 'cryptography>=42'
+      - name: Unit tests
+        run: python -m unittest engine.tests.test_validation_orchestrator -v
+      - name: Download Nuclei and verify it against the release checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/nuclei" && cd "$RUNNER_TEMP/nuclei"
+          tag=$(gh release view --repo projectdiscovery/nuclei --json tagName --jq .tagName)
+          echo "NUCLEI_TAG=$tag"
+          gh release download "$tag" --repo projectdiscovery/nuclei --pattern '*_linux_amd64.zip' --pattern '*_checksums.txt'
+          grep "_linux_amd64.zip" *_checksums.txt | sha256sum -c -
+          unzip -o -q *_linux_amd64.zip nuclei
+          ./nuclei -version 2>&1 | tail -2
+          echo "NUCLEI_BIN=$PWD/nuclei" >> "$GITHUB_ENV"
+          echo "NUCLEI_SHA256=$(sha256sum nuclei | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          echo "zip sha256: $(sha256sum *_linux_amd64.zip)"
+          echo "binary sha256: $(sha256sum nuclei)"
+      - name: Clone the public template library at a recorded commit
+        run: |
+          git clone -q --depth 1 https://github.com/projectdiscovery/nuclei-templates "$RUNNER_TEMP/nuclei-templates"
+          echo "TEMPLATES_COMMIT=$(git -C "$RUNNER_TEMP/nuclei-templates" rev-parse HEAD)"
+          echo "NUCLEI_TEMPLATES=$RUNNER_TEMP/nuclei-templates" >> "$GITHUB_ENV"
+      - name: Start a disposable MariaDB on loopback
+        run: |
+          docker run -d --name ps-dvwa-db -p 127.0.0.1:3306:3306 \
+            -e MARIADB_ROOT_PASSWORD=ps-lab-root -e MARIADB_DATABASE=dvwa \
+            -e MARIADB_USER=dvwa -e MARIADB_PASSWORD='p@ssw0rd' mariadb:11
+          for attempt in $(seq 1 60); do
+            if docker exec ps-dvwa-db mariadb-admin ping -h 127.0.0.1 -uroot -pps-lab-root --silent; then exit 0; fi
+            sleep 2
+          done
+          docker logs ps-dvwa-db; exit 1
+      - name: Validate, quarantine through the gated path, retest
+        run: python experiment-f/defense-selection/feasibility_validation.py --output /tmp/v1-feasibility.json
+      - name: Show findings
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, os
+          if os.path.exists("/tmp/v1-feasibility.json"):
+              r = json.load(open("/tmp/v1-feasibility.json"))
+              for k in ("before_non_disruptive", "before_intrusive_sqli", "after_intrusive_sqli", "after_non_disruptive"):
+                  run = r.get(k, {})
+                  print(k, "exit", run.get("exit_code"), "timed_out", run.get("timed_out"), "findings", len(run.get("findings", [])), "outside", len(run.get("outside_scope", [])), "selection", run.get("read_only_selection"))
+                  for o in run.get("outside_scope", [])[:10]:
+                      print("    OUTSIDE", o.get("template_id"), str(o.get("matched_at"))[:120], o.get("unparsed_sha256"))
+                  for f in run.get("findings", [])[:15]:
+                      print("   ", f["severity"], f["template_id"], f["matched_at"][:120], f.get("fuzzing_parameter"))
+          PY
