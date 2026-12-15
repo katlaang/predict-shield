@@ -1,0 +1,91 @@
+name: Experiment B live secondary-app oracle experiments
+on:
+  push:
+    branches: [feat/experiment-b-inline-oracle-lab-20261129]
+    paths:
+      - 'experiment-b/inline-oracle-lab/crapi_live_oracle.py'
+      - 'experiment-b/inline-oracle-lab/vulnerableapp_live_oracle.py'
+      - '.github/workflows/experiment-b-secondary-oracles.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  vulnerableapp-oracle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start self-hosted VulnerableApp with public and unsafe modules
+        run: |
+          mkdir -p /tmp/ps-vulnerableapp-evidence
+          docker pull sasanlabs/owasp-vulnerableapp:latest
+          docker image inspect sasanlabs/owasp-vulnerableapp:latest --format '{{json .RepoDigests}}'             > /tmp/ps-vulnerableapp-evidence/image-digests.json
+          docker run -d --name ps-vulnerableapp -p 127.0.0.1:19090:9090             -e SPRING_PROFILES_ACTIVE=unsafe             sasanlabs/owasp-vulnerableapp:latest
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:19090/VulnerableApp -o /dev/null; then
+              echo "VulnerableApp ready"; exit 0
+            fi
+            sleep 3
+          done
+          docker logs ps-vulnerableapp > /tmp/ps-vulnerableapp-evidence/startup.log 2>&1
+          exit 1
+      - name: Attempt fixed local canary and independently verify in-container effect
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          python vulnerableapp_live_oracle.py
+          cp vulnerableapp-evidence.json /tmp/ps-vulnerableapp-evidence/
+      - name: Collect exact app logs
+        if: always()
+        run: |
+          docker logs ps-vulnerableapp > /tmp/ps-vulnerableapp-evidence/container.log 2>&1 || true
+          docker inspect ps-vulnerableapp > /tmp/ps-vulnerableapp-evidence/container-inspect.json 2>&1 || true
+          cp experiment-b/inline-oracle-lab/vulnerableapp-evidence.json /tmp/ps-vulnerableapp-evidence/ 2>/dev/null || true
+          docker rm -f ps-vulnerableapp || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-vulnerableapp-oracle-${{ github.run_id }}
+          path: /tmp/ps-vulnerableapp-evidence
+          if-no-files-found: warn
+  crapi-oracle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out official OWASP crAPI and record exact source revision
+        run: |
+          mkdir -p /tmp/ps-crapi-evidence
+          git clone -q --depth 1 --branch develop https://github.com/OWASP/crAPI.git /tmp/ps-crapi
+          git -C /tmp/ps-crapi rev-parse HEAD > /tmp/ps-crapi-evidence/app-source-commit.txt
+      - name: Start isolated official minimum-resource crAPI services
+        working-directory: /tmp/ps-crapi/deploy/docker
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.minimal.yml up -d
+          docker image ls --digests > /tmp/ps-crapi-evidence/images.txt
+          for i in $(seq 1 120); do
+            if curl -fsS http://127.0.0.1:8888/identity/api/auth/jwks.json -o /dev/null; then
+              echo "crAPI ready"; exit 0
+            fi
+            sleep 5
+          done
+          docker compose -f docker-compose.yml -f docker-compose.minimal.yml ps -a > /tmp/ps-crapi-evidence/containers.txt
+          exit 1
+      - name: Execute real seeded-user cross-ownership oracle
+        working-directory: experiment-b/inline-oracle-lab
+        run: |
+          python crapi_live_oracle.py
+          cp crapi-evidence.json /tmp/ps-crapi-evidence/
+      - name: Preserve service evidence and stop containers
+        if: always()
+        working-directory: /tmp/ps-crapi/deploy/docker
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.minimal.yml ps -a > /tmp/ps-crapi-evidence/containers.txt || true
+          docker compose -f docker-compose.yml -f docker-compose.minimal.yml logs --no-color > /tmp/ps-crapi-evidence/services.log 2>&1 || true
+          cp "$GITHUB_WORKSPACE/experiment-b/inline-oracle-lab/crapi-evidence.json" /tmp/ps-crapi-evidence/ 2>/dev/null || true
+          docker compose -f docker-compose.yml -f docker-compose.minimal.yml down -v --remove-orphans || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-crapi-oracle-${{ github.run_id }}
+          path: /tmp/ps-crapi-evidence
+          if-no-files-found: warn
