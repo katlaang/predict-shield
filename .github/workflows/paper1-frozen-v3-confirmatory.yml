@@ -1,0 +1,62 @@
+name: Paper 1 frozen-v3 physical confirmatory DVWA campaign
+
+on:
+  push:
+    branches:
+      - research/paper1-frozen-v3-confirmatory-20261129
+    paths:
+      - experiment-b/paper1-frozen-confirmatory/**
+      - .github/workflows/paper1-frozen-v3-confirmatory.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  physical-lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout exact submitted protocol and code
+        uses: actions/checkout@v4
+
+      - name: Prepare Python runtime
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install isolated-lab dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y php-cli php-mysql strace iputils-ping netcat-openbsd curl
+          python -m pip install 'scikit-learn==1.7.2' 'numpy==2.3.4'
+          php -v
+          strace -V | head -1
+
+      - name: Start disposable loopback MariaDB
+        run: |
+          docker run -d --name paper1-dvwa-db -p 127.0.0.1:3306:3306 \
+            -e MARIADB_ROOT_PASSWORD=ps-lab-root \
+            -e MARIADB_DATABASE=dvwa -e MARIADB_USER=dvwa \
+            -e MARIADB_PASSWORD='p@ssw0rd' mariadb:11
+          for i in $(seq 1 60); do
+            if docker exec paper1-dvwa-db mariadb-admin ping -h 127.0.0.1 -uroot -pps-lab-root --silent; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs paper1-dvwa-db
+          exit 1
+
+      - name: Execute physical action and benign traffic on pinned DVWA
+        working-directory: experiment-b/paper1-frozen-confirmatory
+        run: python campaign.py
+
+      - name: Upload every per-request result and full reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: paper1-confirmatory-physical-results-${{ github.run_id }}
+          path: experiment-b/paper1-frozen-confirmatory/output/
+          if-no-files-found: warn
+          retention-days: 90
