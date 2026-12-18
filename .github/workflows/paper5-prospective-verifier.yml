@@ -1,0 +1,66 @@
+name: Paper 5 prospective all-node verifier experiment
+
+on:
+  push:
+    branches:
+      - experiment/paper5-direct-verification-20261128
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: paper5-confirmatory-physical
+  cancel-in-progress: false
+
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 320
+    defaults:
+      run:
+        working-directory: experiment-b/mechanism-lab
+    steps:
+      - name: Checkout exact source
+        uses: actions/checkout@v4
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run offline protocol tests before physical runs
+        run: python -m unittest -v test_paper5_confirmatory
+      - name: Generate distinct disposable credentials
+        run: |
+          for name in LAB_CONTROL_TOKEN LAB_ORACLE_TOKEN LAB_INTERNAL_TOKEN; do
+            value="$(python -c 'import secrets;print(secrets.token_urlsafe(32))')"
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+      - name: Start disposable laboratory
+        run: docker compose up --build -d
+      - name: Confirm physical services are ready
+        run: python -c 'from pilot import wait_ready; wait_ready()'
+      - name: Execute and archive all 96 new physical trials
+        run: |
+          python paper5_confirmatory.py --execute-lab --output results/paper5-confirmatory
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report=json.loads(Path("results/paper5-confirmatory/summary.json").read_text())
+          assert report["physical_trials"] == 96, "Incomplete campaign is not confirmation"
+          print(json.dumps(report["comparisons"],indent=2))
+          PY
+      - name: Always preserve attempted experimental records
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: paper5-prospective-physical-records
+          path: experiment-b/mechanism-lab/results/paper5-confirmatory/
+          retention-days: 90
+          if-no-files-found: warn
+      - name: Lab diagnostics
+        if: always()
+        run: |
+          docker compose ps || true
+          docker compose logs --tail=45 || true
+          docker compose down --remove-orphans --volumes || true
