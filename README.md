@@ -6,6 +6,13 @@ PREDICT-SHIELD finds what is running on a network or a public-facing website, ch
 
 > **Status: working prototype, not a finished product.** The pipeline below runs end to end today in a lab, unattended, from a detection through an applied change to independent verification, with automatic rollback when verification fails. Running it against a real operator's live infrastructure is the next phase of work and is not something already deployed.
 
+### Provenance and temporal detection research
+
+The [read-only provenance experiment](experiment-b/provenance-temporal/README.md)
+compares a contextual rule, an event-only Isolation Forest and a graph-context
+Isolation Forest at the same review budget. Its current tests use synthetic
+records. CADETS/THEIA detection improvement has not been established.
+
 ### Current learned attack-detection evidence
 
 The first completed five-technique **real-model rule-generation** evaluation
