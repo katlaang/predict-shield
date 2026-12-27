@@ -46,6 +46,12 @@ REQUIRED_ASSERTIONS = (
 class RemediationVerdict:
     accepted: bool
     assessments: dict[str, Assessment]
+    # The scope each assertion was evaluated against, and the parameters used
+    # for all four. `max_age_seconds` passed through here widens the freshness
+    # window for every assertion at once, so an acceptance is only as current
+    # as this says it is.
+    scope: dict[str, tuple[str, str]] | None = None
+    assess_parameters: dict | None = None
 
     @property
     def blocking_reasons(self) -> tuple[str, ...]:
@@ -79,9 +85,24 @@ def evaluate(scope: dict[str, tuple[str, str]], evidence: list[Evidence],
     missing = [name for name in REQUIRED_ASSERTIONS if name not in scope]
     if missing:
         raise ValueError("Missing required assertion scope for: " + ", ".join(missing))
+    # Four required assertions aliased onto one scope is one assertion counted
+    # four times. Raising on a missing name while allowing a duplicated one
+    # would close the obvious hole and leave the quieter one open: both end
+    # with a check that never ran being reported as a check that passed.
+    seen: dict[tuple[str, str], str] = {}
+    aliased = []
+    for name in REQUIRED_ASSERTIONS:
+        first = seen.setdefault(scope[name], name)
+        if first != name:
+            aliased.append(f"{name} duplicates {first} at {scope[name]}")
+    if aliased:
+        raise ValueError("Required assertions must have distinct scopes: "
+                         + "; ".join(aliased))
     assessments = {
         name: assess(*scope[name], evidence, **assess_kwargs)
         for name in REQUIRED_ASSERTIONS
     }
     accepted = all(a.outcome is Outcome.VERIFIED for a in assessments.values())
-    return RemediationVerdict(accepted, assessments)
+    parameters = {k: (repr(v) if k == "registry" else v)
+                  for k, v in assess_kwargs.items()}
+    return RemediationVerdict(accepted, assessments, dict(scope), parameters)
