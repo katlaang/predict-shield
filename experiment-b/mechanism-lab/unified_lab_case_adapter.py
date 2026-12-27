@@ -13,7 +13,7 @@ from typing import Callable
 from predict_shield.ai_contracts import EvidenceSnapshot
 from predict_shield.assessment import Evidence, Outcome, assess
 from predict_shield.pipeline import record_independent_outcome
-from predict_shield.risk_evidence import verify_digest
+from predict_shield.risk_evidence import canonical_digest, verify_digest
 
 _ALLOWED_PROJECTS = {"psunified", "psailab"}
 _ALLOWED_MUTATIONS = {"resync_policy", "gateway_restrict"}
@@ -24,6 +24,9 @@ def execute_bound_lab_case(plan: dict, *, project: str, source_discovery: dict,
                            pre_action: dict, control_token: str,
                            oracle_token: str, remaining_lab_budget: float,
                            applicability_observations: tuple[Evidence, ...],
+                           action_applicability_observations: tuple[Evidence, ...] = (),
+                           model_evaluation: dict | None = None,
+                           trusted_evaluation_sha256: str | None = None,
                            now: datetime | None = None,
                            scope_collector: Callable | None = None,
                            lab_selector: Callable | None = None,
@@ -53,7 +56,7 @@ def execute_bound_lab_case(plan: dict, *, project: str, source_discovery: dict,
         raise ValueError("Selected action not eligible for limited lab bridge")
     proposals = plan.get("ai_proposals")
     if (not isinstance(proposals, list) or len(proposals) != 1
-            or proposals[0].get("action_id") != action
+            or not isinstance(proposals[0], dict)
             or proposals[0].get("status") != "MODEL_PROPOSAL_UNVERIFIED"
             or proposals[0].get("execution_authorized") is not False):
         raise ValueError("AI output must remain an untrusted single proposal")
@@ -86,9 +89,55 @@ def execute_bound_lab_case(plan: dict, *, project: str, source_discovery: dict,
                            max_age_seconds=300)
     if applicability.outcome is not Outcome.VERIFIED:
         raise ValueError("Fresh independent CVE applicability observation missing")
-    if not set(applicability.evidence_sources).intersection(
-            plan["applicability_evidence_sources"]):
+    fresh_cve_sources = {
+        e.source for e in applicability_observations
+        if e.asset == proposal["asset_id"] and e.assertion == assertion
+        and e.independent and e.integrity_ok and e.observed_pass is True
+        and e.observed_at.tzinfo is not None
+        and 0 <= (now - e.observed_at).total_seconds() <= 300
+    }
+    if not fresh_cve_sources.intersection(plan["applicability_evidence_sources"]):
         raise ValueError("Applicability evidence source changed after planning")
+
+    # A different selected action requires the opt-in multi-action planning
+    # contract. A saved plan alone cannot establish action applicability.
+    selected_support = plan.get("action_applicability")
+    if selected_support is not None or proposal.get("action_id") != action:
+        if not isinstance(selected_support, dict):
+            raise ValueError("Alternative action requires independent applicability evidence")
+        support = selected_support.get(action, {})
+        ranked = plan.get("ranked_eligible_actions")
+        if (not isinstance(support, dict) or support.get("status") != "VERIFIED"
+                or support.get("has_registered_checks") is not True
+                or not isinstance(ranked, list) or not ranked
+                or not isinstance(ranked[0], dict) or ranked[0].get("action_id") != action):
+            raise ValueError("Missing action-specific planning evidence")
+        action_assertion = ("action-applicable:" + plan["case_id"] + ":" + action
+                            + ":" + proposal["cve"] + ":" + proposal["purl"])
+        fresh_action = assess(proposal["asset_id"], action_assertion,
+                              list(action_applicability_observations),
+                              now=now, max_age_seconds=300)
+        if fresh_action.outcome is not Outcome.VERIFIED:
+            raise ValueError("Fresh independent action applicability missing")
+        trusted_sources = {
+            e.source for e in action_applicability_observations
+            if e.asset == proposal["asset_id"] and e.assertion == action_assertion
+            and e.independent and e.integrity_ok and e.observed_pass is True
+            and e.observed_at.tzinfo is not None
+            and 0 <= (now - e.observed_at).total_seconds() <= 300
+        }
+        sources = support.get("evidence_sources")
+        if not isinstance(sources, list) or not all(isinstance(x, str) for x in sources):
+            raise ValueError("Malformed planned action evidence sources")
+        if not trusted_sources.intersection(sources):
+            raise ValueError("Action applicability evidence source changed after planning")
+
+    if (model_evaluation is None) != (trusted_evaluation_sha256 is None):
+        raise ValueError("Independent model evaluation and trusted digest must be supplied together")
+    if model_evaluation is not None:
+        if (not isinstance(model_evaluation, dict)
+                or canonical_digest(model_evaluation) != trusted_evaluation_sha256):
+            raise ValueError("Independent model evaluation digest mismatch")
 
     if scope_collector is None:
         from predict_shield.lab_scope_evidence import collect_live_scope
@@ -140,9 +189,11 @@ def execute_bound_lab_case(plan: dict, *, project: str, source_discovery: dict,
             live_assets[0].get("image_id") != declared[0].get("image_id") or
             live_assets[0].get("container_id") != declared[0].get("container_id")):
         raise ValueError("Proposed asset not present with matching image in real testbed")
-    recommendation = lab_selector(model_bundle, pre_action, snapshot,
-                                  remaining_budget=remaining_lab_budget,
-                                  restart_permitted=False)
+    selector_options = {"remaining_budget": remaining_lab_budget,
+                        "restart_permitted": False}
+    if model_evaluation is not None:
+        selector_options["model_evaluation"] = model_evaluation
+    recommendation = lab_selector(model_bundle, pre_action, snapshot, **selector_options)
     screened = recommendation.get("screened", {}).get(action, {})
     if (recommendation.get("lab_only") is not True or
             recommendation.get("action_executed") is not False or

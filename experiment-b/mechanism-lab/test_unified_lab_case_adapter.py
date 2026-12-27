@@ -1,7 +1,7 @@
 """Synthetic contract tests; never mistake mocks for real lab effectiveness."""
 import copy
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from predict_shield.ai_contracts import EvidenceSnapshot
 from predict_shield.assessment import Evidence
@@ -114,6 +114,71 @@ class UnifiedBridgeTests(unittest.TestCase):
         self.assertEqual(outcome["vulnerability_remediation_outcome"],"INDETERMINATE")
         self.assertFalse(outcome["vulnerability_remediation_verified"])
         self.assertEqual(outcome["unmeasured_service_continuity"],"UNKNOWN")
+
+    def test_alternative_requires_fresh_independent_action_evidence_and_reselection(self):
+        p=plan()
+        p["selected_action"]="gateway_restrict"
+        p["action_applicability"]={"gateway_restrict":{
+            "status":"VERIFIED","has_registered_checks":True,
+            "evidence_sources":["action-observer"]}}
+        p["ranked_eligible_actions"]=[{"action_id":"gateway_restrict","score":0.1}]
+        assertion="action-applicable:test-case:gateway_restrict:"+CVE+":"+PURL
+        good=Evidence(ASSET,assertion,True,NOW,"action-observer",True)
+        callback,calls=responses(action="gateway_restrict")
+        with self.assertRaisesRegex(ValueError,"Fresh independent action"):
+            run(p,callback)
+        self.assertEqual(calls,[])
+        result=run(p,callback,action_applicability_observations=(good,))
+        self.assertEqual(calls,["gateway_restrict"])
+        self.assertEqual(result["selected_action"],"gateway_restrict")
+        self.assertFalse(result["vulnerability_remediation_verified"])
+
+    def test_alternative_rejects_stale_changed_or_unranked_support(self):
+        p=plan(); p["selected_action"]="gateway_restrict"
+        p["action_applicability"]={"gateway_restrict":{
+            "status":"VERIFIED","has_registered_checks":True,
+            "evidence_sources":["action-observer"]}}
+        p["ranked_eligible_actions"]=[{"action_id":"gateway_restrict"}]
+        assertion="action-applicable:test-case:gateway_restrict:"+CVE+":"+PURL
+        stale=Evidence(ASSET,assertion,True,NOW-timedelta(seconds=301),"action-observer",True)
+        changed=Evidence(ASSET,assertion,True,NOW,"different-observer",True)
+        callback,calls=responses(action="gateway_restrict")
+        for observation,reason in ((stale,"Fresh independent action"),(changed,"source changed")):
+            with self.assertRaisesRegex(ValueError,reason):
+                run(p,callback,action_applicability_observations=(observation,))
+        p["ranked_eligible_actions"]=[]
+        with self.assertRaisesRegex(ValueError,"planning evidence"):
+            run(p,callback)
+        self.assertEqual(calls,[])
+
+    def test_alternative_still_requires_fresh_selector_agreement(self):
+        p=plan(); p["selected_action"]="gateway_restrict"
+        p["action_applicability"]={"gateway_restrict":{
+            "status":"VERIFIED","has_registered_checks":True,
+            "evidence_sources":["action-observer"]}}
+        p["ranked_eligible_actions"]=[{"action_id":"gateway_restrict"}]
+        observation=Evidence(ASSET,"action-applicable:test-case:gateway_restrict:"+CVE+":"+PURL,
+                             True,NOW,"action-observer",True)
+        callback,calls=responses(action="resync_policy")
+        with self.assertRaisesRegex(ValueError,"selection"):
+            run(p,callback,action_applicability_observations=(observation,))
+        self.assertEqual(calls,[])
+
+    def test_evaluation_requires_pinned_digest_and_is_forwarded(self):
+        callback,calls=responses()
+        evaluation={"training_fingerprint":"trained-bundle-fingerprint"}
+        with self.assertRaisesRegex(ValueError,"digest"):
+            run(callbacks=callback,model_evaluation=evaluation,trusted_evaluation_sha256="wrong")
+        self.assertEqual(calls,[])
+        selector=callback["lab_selector"]
+        seen={}
+        def capture(*args,**kwargs):
+            seen.update(kwargs)
+            return selector(*args,**kwargs)
+        callback["lab_selector"]=capture
+        run(callbacks=callback,model_evaluation=evaluation,
+            trusted_evaluation_sha256=canonical_digest(evaluation))
+        self.assertEqual(seen["model_evaluation"],evaluation)
 
     def test_executor_ack_does_not_override_negative_oracle(self):
         callback,calls=responses(verdict=False)
