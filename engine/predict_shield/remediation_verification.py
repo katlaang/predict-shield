@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .assessment import Assessment, Evidence, Outcome, assess
+from .assessment import Assessment, Evidence, Outcome, all_independence_enforced, assess, require_distinct_scopes
 
 # Every remediation this module evaluates must clear all four of these
 # assertions. Adding a fifth required check later means adding its name
@@ -46,6 +46,16 @@ REQUIRED_ASSERTIONS = (
 class RemediationVerdict:
     accepted: bool
     assessments: dict[str, Assessment]
+    # The scope each assertion was evaluated against, and the parameters used
+    # for all four. `max_age_seconds` passed through here widens the freshness
+    # window for every assertion at once, so an acceptance is only as current
+    # as this says it is.
+    scope: dict[str, tuple[str, str]] | None = None
+    assess_parameters: dict | None = None
+    # True only when every underlying assessment proved independence rather
+    # than accepting a caller's boolean. An acceptance with this False rests on
+    # whatever the evidence adapters chose to assert about themselves.
+    independence_enforced: bool = False
 
     @property
     def blocking_reasons(self) -> tuple[str, ...]:
@@ -76,12 +86,15 @@ def evaluate(scope: dict[str, tuple[str, str]], evidence: list[Evidence],
     as satisfied or skipped. `assess_kwargs` (e.g. `required_independent_checks`,
     `max_age_seconds`, `now`) are passed through to every `assess()` call.
     """
-    missing = [name for name in REQUIRED_ASSERTIONS if name not in scope]
-    if missing:
-        raise ValueError("Missing required assertion scope for: " + ", ".join(missing))
+    require_distinct_scopes(REQUIRED_ASSERTIONS, scope)
     assessments = {
         name: assess(*scope[name], evidence, **assess_kwargs)
         for name in REQUIRED_ASSERTIONS
     }
-    accepted = all(a.outcome is Outcome.VERIFIED for a in assessments.values())
-    return RemediationVerdict(accepted, assessments)
+    enforced = all_independence_enforced(assessments)
+    accepted = all(a.outcome is Outcome.VERIFIED
+                   for a in assessments.values())
+    parameters = {k: (repr(v) if k == "registry" else v)
+                  for k, v in assess_kwargs.items()}
+    return RemediationVerdict(accepted, assessments, dict(scope), parameters,
+                              independence_enforced=enforced)

@@ -426,12 +426,10 @@ def dispatch(case: HandoffCase, *, trust: TrustRegistry, expected: PreparedChang
             report_sha256=recomputed.upstream_sha256,
             applicability_proof=json.loads(case.proof_json),
             approval=approval, dry_run=dry_run))
-        challenge = secrets.token_hex(32)
-
-        def verify() -> Verification:
+        def verify(*, challenge, change_digest, target_id):
             try:
-                attestation = verifier(challenge=challenge, change_digest=digest,
-                                       target_id=target.target_id)
+                attestation = verifier(challenge=challenge, change_digest=change_digest,
+                                       target_id=target_id)
             except Exception as exc:  # a failing verifier is a failed check
                 attestation = None
                 audit_log.append(dict(base, status="VERIFIER_ERROR",
@@ -453,9 +451,12 @@ def dispatch(case: HandoffCase, *, trust: TrustRegistry, expected: PreparedChang
                                   attestation=audit_attestation,
                                   accepted_outcome=result.outcome.value,
                                   accepted_reason=result.reason))
-            return result
+            # The executor independently checks the signed response against its
+            # own fresh challenge before retaining the change.
+            return attestation
 
         return apply_change(plan=recomputed.plan, spec=recomputed.spec,
                             target=target, adapter=adapter, verify=verify,
+                            verifier_keys=trust.verifier_keys,
                             audit_log=audit_log, approval=approval,
                             dry_run=dry_run, now=now)

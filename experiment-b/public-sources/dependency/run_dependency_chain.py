@@ -43,6 +43,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "engine"))
+sys.path.insert(0, str(ROOT / "experiment-b"))
+from lab_signed_verification import apply_lab_change  # noqa: E402
 PROBE = ROOT / "experiment-b" / "real-cve-remediation" / "independent_probe.js"
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: E402
@@ -178,10 +180,10 @@ def run_incident(version: str, *, project: Path, staging: Path, log: AuditLog, a
     spec = ChangeSpec(f"{name}", name, "npm-lab-package-json", action_id, renderings[version])
     target = RegisteredTarget("npm-lab-package-json", "npm_package_manifest", "lab", auto_apply_allowed=False,
                               approver_keys={"lab-approver": approver[1]})
-    unsigned = apply_change(plan=plan, spec=spec, target=target, adapter=adapter, verify=verify, audit_log=log)
+    unsigned = apply_lab_change(plan=plan, spec=spec, target=target, adapter=adapter, verify=verify, audit_log=log)
     approval = sign_approval(spec, "lab-approver", datetime.now(timezone.utc) + timedelta(minutes=15), approver[0])
-    dry = apply_change(plan=plan, spec=spec, target=target, adapter=adapter, verify=verify, audit_log=log, approval=approval)
-    record = apply_change(plan=plan, spec=spec, target=target, adapter=adapter, verify=verify, audit_log=log,
+    dry = apply_lab_change(plan=plan, spec=spec, target=target, adapter=adapter, verify=verify, audit_log=log, approval=approval)
+    record = apply_lab_change(plan=plan, spec=spec, target=target, adapter=adapter, verify=verify, audit_log=log,
                           approval=approval, dry_run=False)
     after = probe(project)
     incident.update({

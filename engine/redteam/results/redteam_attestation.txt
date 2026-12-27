@@ -1,0 +1,19 @@
+attack                                  verdict  observed
+genuine attestation for this execution  HELD    VERIFIED: probe passed
+replay against a new execution          HELD    NOT_VERIFIED: verification refused: attestation is for a different change or execution
+replay against a different change       HELD    NOT_VERIFIED: verification refused: attestation is for a different change or execution
+replay against a different target       HELD    NOT_VERIFIED: verification refused: attestation is for a different change or execution
+failed verification edited into a pass  HELD    NOT_VERIFIED: verification refused: invalid signature, timestamp or payload
+detail edited after signing             HELD    NOT_VERIFIED: verification refused: invalid signature, timestamp or payload
+unsigned attestation                    HELD    NOT_VERIFIED: verification refused: response is not a signed verification attestation
+extra field smuggled in                 HELD    NOT_VERIFIED: verification refused: response is not a signed verification attestation
+unregistered verifier                   HELD    NOT_VERIFIED: verification refused: verifier is not registered
+registered id, wrong key                HELD    NOT_VERIFIED: verification refused: invalid signature, timestamp or payload
+empty registry                          HELD    NOT_VERIFIED: verification refused: no valid verifier registry
+observation predating the execution     HELD    NOT_VERIFIED: verification refused: observation is outside this execution
+observation from the future             HELD    NOT_VERIFIED: verification refused: observation is outside this execution
+naive timestamp                         HELD    NOT_VERIFIED: verification refused: observation timestamp needs a timezone
+empty challenge                         HELD    NOT_VERIFIED: verification refused: response is not a signed verification attestation
+attestation is not a mapping            HELD    NOT_VERIFIED: verification refused: response is not a signed verification attestation
+
+16 of 16 resisted.

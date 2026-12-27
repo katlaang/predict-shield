@@ -48,6 +48,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "engine"))
+sys.path.insert(0, str(ROOT / "experiment-b"))
+from lab_signed_verification import apply_lab_change  # noqa: E402
 os.environ.setdefault("SEMGREP_ENABLE_VERSION_CHECK", "0")
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: E402
@@ -307,15 +309,15 @@ def run_incident(*, name: str, fix: str, target_root: Path, staging_root: Path, 
     spec = ChangeSpec(f"{name}:{fix}", name, "dvwa-sqli-source", action_id, renderings[fix])
     registered = RegisteredTarget("dvwa-sqli-source", "php_source_file", "lab", auto_apply_allowed=False,
                                   approver_keys={"lab-approver": approver[1]})
-    dry = apply_change(plan=plan, spec=spec, target=registered, adapter=adapter, verify=verify, audit_log=log,
+    dry = apply_lab_change(plan=plan, spec=spec, target=registered, adapter=adapter, verify=verify, audit_log=log,
                        approval=None)
     incident["without_approval"] = dry["status"]
     approval = sign_approval(spec, "lab-approver", datetime.now(timezone.utc) + timedelta(minutes=10), approver[0])
-    dry_signed = apply_change(plan=plan, spec=spec, target=registered, adapter=adapter, verify=verify, audit_log=log,
+    dry_signed = apply_lab_change(plan=plan, spec=spec, target=registered, adapter=adapter, verify=verify, audit_log=log,
                               approval=approval)
     incident["dry_run"] = {"status": dry_signed["status"],
                            "target_unchanged": target_path.read_text() == renderings["original"]}
-    record = apply_change(plan=plan, spec=spec, target=registered, adapter=adapter, verify=verify, audit_log=log,
+    record = apply_lab_change(plan=plan, spec=spec, target=registered, adapter=adapter, verify=verify, audit_log=log,
                           approval=approval, dry_run=False)
     incident["final_status"] = record["status"]
     incident["verification"] = record.get("verification")

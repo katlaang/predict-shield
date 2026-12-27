@@ -1,0 +1,15 @@
+honest tag for its own scope                      HELD   verifies
+boundary moved left between asset and assertion   HELD   does not verify
+boundary moved right between asset and assertion  HELD   does not verify
+assertion absorbs the observed result             HELD   does not verify
+empty asset absorbing the assertion               HELD   does not verify
+version string replayed inside the asset          HELD   does not verify
+source name absorbed from the assertion           HELD   does not verify
+a field that legitimately contains the separator  HELD   verifies
+one source's tag presented as another's           HELD   does not verify
+result flipped under the same tag                 HELD   does not verify
+asset given as a list                             HELD   refused: asset must be a string to be attested
+assertion given as a mapping                      HELD   refused: assertion must be a string to be attested
+result given as a number                          HELD   refused: observed_pass must be a boolean or None to be attested
+
+13 of 13 resisted.

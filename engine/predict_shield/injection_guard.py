@@ -52,6 +52,14 @@ class InjectionSignal:
     def suspected(self) -> bool:
         return bool(self.matches)
 
+    def __bool__(self) -> bool:
+        # Without this, a signal carrying no matches is still truthy, so
+        # `if scan(text):` reads as "injection suspected" and is always true.
+        # Callers in the engine use .suspected and are unaffected; this exists
+        # so the obvious shorthand agrees with them rather than inverting the
+        # meaning of an empty result.
+        return self.suspected
+
     def to_json(self) -> dict:
         return {"suspected": self.suspected,
                 "matches": [{"text": text, "pattern": label} for text, label in self.matches]}

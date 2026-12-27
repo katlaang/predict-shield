@@ -8,6 +8,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from predict_shield.assessment import Outcome
+from predict_shield.event_cve_quarantine_handoff import sign_verification
 from predict_shield.change_execution import (
     AuditLog,
     ChangeSpec,
@@ -24,6 +25,8 @@ from predict_shield.change_execution import (
 NOW = datetime(2026, 11, 18, 12, 0, tzinfo=timezone.utc)
 APPROVER = Ed25519PrivateKey.generate()
 APPROVER_HEX = APPROVER.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex()
+VERIFIER = Ed25519PrivateKey.generate()
+VERIFIER_HEX = VERIFIER.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex()
 OLD = render_nginx_csp_include({"script-src": ["'self'", "127.0.0.3:9000"]})
 NEW = render_nginx_csp_include({"default-src": ["'self'"], "script-src": ["'self'", "127.0.0.3:9000"],
                                 "form-action": ["'self'"]})
@@ -82,6 +85,14 @@ class ChangeExecutionTests(unittest.TestCase):
         args = dict(plan=plan(), spec=spec(), target=target(), adapter=MemoryAdapter(),
                     verify=verified, audit_log=self.log, dry_run=False, now=NOW)
         args.update(kw)
+        callback = args["verify"]
+        def signed(**context):
+            result = callback()
+            return sign_verification(private_key=VERIFIER, verifier_id="test-verifier",
+                                     outcome=result.outcome, reason=result.reason,
+                                     detail=result.detail, **context)
+        args["verify"] = signed
+        args["verifier_keys"] = {"test-verifier": VERIFIER_HEX}
         return apply_change(**args)
 
     def test_dry_run_is_the_default_and_changes_nothing(self):
@@ -90,6 +101,24 @@ class ChangeExecutionTests(unittest.TestCase):
                               verify=verified, audit_log=self.log, now=NOW)
         self.assertEqual(record["status"], "DRY_RUN")
         self.assertIn("+add_header", record["diff"])
+        self.assertEqual(adapter.content, OLD)
+
+    def test_missing_verifier_registry_refuses_before_writing(self):
+        adapter = MemoryAdapter()
+        record = apply_change(plan=plan(), spec=spec(), target=target(), adapter=adapter,
+                              verify=lambda **kw: verified(), audit_log=self.log,
+                              dry_run=False, now=NOW)
+        self.assertEqual(record["status"], "REFUSED")
+        self.assertEqual(adapter.content, OLD)
+        self.assertEqual(adapter.activations, 0)
+
+    def test_unsigned_verified_callback_rolls_back(self):
+        adapter = MemoryAdapter()
+        record = apply_change(plan=plan(), spec=spec(), target=target(), adapter=adapter,
+                              verify=lambda **kw: verified(), audit_log=self.log,
+                              verifier_keys={"test-verifier": VERIFIER_HEX},
+                              dry_run=False, now=NOW)
+        self.assertEqual(record["status"], "ROLLED_BACK")
         self.assertEqual(adapter.content, OLD)
 
     def test_automatic_plan_on_an_auto_apply_lab_target_applies_and_verifies(self):

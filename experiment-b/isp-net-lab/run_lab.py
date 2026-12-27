@@ -35,6 +35,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "engine"))
+sys.path.insert(0, str(ROOT / "experiment-b"))
+from lab_signed_verification import apply_lab_change  # noqa: E402
 sys.path.insert(0, str(HERE))
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: E402
@@ -101,10 +103,10 @@ def run_change(name: str, content: str, log: AuditLog, key, pub: str) -> dict:
     target = RegisteredTarget("pe2-cust-inbound", "frr_prefix_filter", "lab", auto_apply_allowed=False,
                               approver_keys={"noc-approver": pub})
     plan = plan_for("isp-cust-hijack", action)
-    without = apply_change(plan=plan, spec=spec, target=target, adapter=adapter, verify=verify_contained,
+    without = apply_lab_change(plan=plan, spec=spec, target=target, adapter=adapter, verify=verify_contained,
                            audit_log=log, dry_run=False)
     approval = sign_approval(spec, "noc-approver", datetime.now(timezone.utc) + timedelta(minutes=10), key)
-    record = apply_change(plan=plan, spec=spec, target=target, adapter=adapter, verify=verify_contained,
+    record = apply_lab_change(plan=plan, spec=spec, target=target, adapter=adapter, verify=verify_contained,
                           audit_log=log, approval=approval, dry_run=False)
     return {"filter": content.splitlines(), "without_approval": without["status"], "final_status": record["status"],
             "verification_reason": record.get("verification_reason"),

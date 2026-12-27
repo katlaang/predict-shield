@@ -52,6 +52,16 @@ def screen_action(
     if prediction.residual_risk.upper - prediction.residual_risk.lower > model_max_interval_width:
         return GateResult(GateDecision.ESCALATE_FOR_EVIDENCE, "Unacceptable residual-risk uncertainty")
 
+    # An action that declares no affected services skips the loop below and
+    # reaches ELIGIBLE_AUTOMATIC having passed no service gate at all. The gate
+    # exists to bound impact against a budget, and it cannot bound an impact it
+    # was never told about, so an undeclared blast radius escalates rather than
+    # being read as a blast radius of nothing.
+    if not candidate.affected_services:
+        return GateResult(GateDecision.ESCALATE_FOR_EVIDENCE,
+                          "Candidate declares no affected services, so no service "
+                          "budget can bound it")
+
     for service_id in candidate.affected_services:
         budget = remaining_error_budgets.get(service_id)
         estimate = prediction.additional_errors.get(service_id)

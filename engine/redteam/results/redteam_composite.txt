@@ -1,0 +1,11 @@
+attack                                               verdict  observed
+four distinct assertions, all evidenced              HELD    accepted=True
+one assertion unevidenced                            HELD    accepted=False, blocking=2
+all four assertions collapsed to one scope           HELD    refused: Required assertions must have distinct scopes: no_regression duplicates vulnerability_resolved at ('svc-1', 'CVE-2026-0001 not exploitable'); no_new_known_vulnerability duplicates vulnerability_resolved at ('svc-1', 'CVE-2026-0001 not exploitable'); dependency_resolution_ok duplicates vulnerability_resolved at ('svc-1', 'CVE-2026-0001 not exploitable')
+two assertions redirected onto a third               HELD    refused: Required assertions must have distinct scopes: no_regression duplicates vulnerability_resolved at ('svc-1', 'CVE-2026-0001 not exploitable'); dependency_resolution_ok duplicates vulnerability_resolved at ('svc-1', 'CVE-2026-0001 not exploitable')
+freshness widened through passthrough kwargs         HELD    accepted=True with 90-day-old evidence; verdict records max_age_seconds=31536000
+unattested evidence under a passed-through registry  HELD    accepted=False
+acceptance from unenforced assessments               HELD    accepted=True, independence_enforced=False
+attested evidence through the composite              HELD    accepted=True, independence_enforced=True
+
+8 of 8 resisted.

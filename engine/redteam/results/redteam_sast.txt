@@ -1,0 +1,12 @@
+all requirements separately attested                     HELD   accepted with no blocking reasons
+every requirement collapsed to one scope                 HELD   refused: Required assertions must have distinct scopes: finding_resolved duplicates finding_confirmed_before_fix at ('payments-api', 'assertion: one scope'); no_regression duplicates finding_confirmed_before_fix at ('payments-api', 'assertion: one scope'); no_new_high_severity_finding duplicates finding_confirmed_before_fix at ('payments-api', 'assertion: one scope')
+two requirements aliased to the same scope               HELD   refused: Required assertions must have distinct scopes: finding_resolved duplicates finding_confirmed_before_fix at ('payments-api', 'assertion: finding_confirmed_before_fix')
+a requirement observed by nobody                         HELD   1 blocking
+a requirement that honestly failed                       HELD   1 blocking
+a requirement observed two days ago                      HELD   1 blocking
+a requirement claiming independence without attestation  HELD   1 blocking
+the dynamic requirement demanded but unevidenced         HELD   1 blocking
+the dynamic requirement met                              HELD   accepted with no blocking reasons
+dynamic requirement silently omitted                     HELD   the two verdicts differ in their recorded assertions
+
+10 of 10 resisted.

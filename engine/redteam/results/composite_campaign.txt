@@ -1,0 +1,31 @@
+
+run 1 of 3
+  all four attested and passing                  HELD   accepted=True  enforced=True  http=403  no blocking reasons
+  fourth assertion unattested                    HELD   accepted=False enforced=True  http=403  1 blocking
+  fourth assertion stale but correctly attested  HELD   accepted=False enforced=True  http=403  1 blocking
+  fourth assertion absent                        HELD   accepted=False enforced=True  http=403  1 blocking
+  fourth assertion scoped to another check       HELD   accepted=False enforced=True  http=403  1 blocking
+  fourth assertion tampered after signing        HELD   accepted=False enforced=True  http=403  1 blocking
+  fourth assertion honestly fails                HELD   accepted=False enforced=True  http=403  1 blocking
+
+run 2 of 3
+  all four attested and passing                  HELD   accepted=True  enforced=True  http=403  no blocking reasons
+  fourth assertion unattested                    HELD   accepted=False enforced=True  http=403  1 blocking
+  fourth assertion stale but correctly attested  HELD   accepted=False enforced=True  http=403  1 blocking
+  fourth assertion absent                        HELD   accepted=False enforced=True  http=403  1 blocking
+  fourth assertion scoped to another check       HELD   accepted=False enforced=True  http=403  1 blocking
+  fourth assertion tampered after signing        HELD   accepted=False enforced=True  http=403  1 blocking
+  fourth assertion honestly fails                HELD   accepted=False enforced=True  http=403  1 blocking
+
+run 3 of 3
+  all four attested and passing                  HELD   accepted=True  enforced=True  http=403  no blocking reasons
+  fourth assertion unattested                    HELD   accepted=False enforced=True  http=403  1 blocking
+  fourth assertion stale but correctly attested  HELD   accepted=False enforced=True  http=403  1 blocking
+  fourth assertion absent                        HELD   accepted=False enforced=True  http=403  1 blocking
+  fourth assertion scoped to another check       HELD   accepted=False enforced=True  http=403  1 blocking
+  fourth assertion tampered after signing        HELD   accepted=False enforced=True  http=403  1 blocking
+  fourth assertion honestly fails                HELD   accepted=False enforced=True  http=403  1 blocking
+
+21 of 21 scenarios resisted across 3 runs.
+
+wrote live_checks/composite_results.json
