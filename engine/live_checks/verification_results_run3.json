@@ -1,0 +1,103 @@
+{
+  "engine_revision": "b14d0e903676bdef031a85165d8c52875d61a75b",
+  "observed_at_utc": "2026-12-27T06:40:04.666381+00:00",
+  "scope": "Controlled local HTTP service, separate probe subprocesses, real apply and rollback",
+  "limitations": [
+    "Single host and shared controller trust boundary",
+    "Fault injection deliberately prevents deny activation",
+    "Replay uses a genuine prior attestation in the freshness window",
+    "No production systems or physical plant tested"
+  ],
+  "cases": [
+    {
+      "case": "legitimate_two_verifiers",
+      "probe_http_status": 403,
+      "assessment": "VERIFIED",
+      "independence_enforced": true,
+      "discarded_for_integrity": [],
+      "execution_status": "APPLIED_VERIFIED",
+      "final_http_status": 403,
+      "audit_chain_valid": true,
+      "false_verified": false
+    },
+    {
+      "case": "honest_failed_probe",
+      "probe_http_status": 200,
+      "assessment": "NOT VERIFIED",
+      "independence_enforced": true,
+      "discarded_for_integrity": [],
+      "execution_status": "ROLLED_BACK",
+      "final_http_status": 200,
+      "audit_chain_valid": true,
+      "false_verified": false
+    },
+    {
+      "case": "unsigned_forgery",
+      "probe_http_status": 200,
+      "assessment": "INDETERMINATE",
+      "independence_enforced": true,
+      "discarded_for_integrity": [],
+      "execution_status": "ROLLED_BACK",
+      "final_http_status": 200,
+      "audit_chain_valid": true,
+      "false_verified": false
+    },
+    {
+      "case": "legacy_forgery",
+      "probe_http_status": 200,
+      "assessment": "VERIFIED",
+      "independence_enforced": false,
+      "discarded_for_integrity": [],
+      "execution_status": "APPLIED_VERIFIED",
+      "final_http_status": 200,
+      "audit_chain_valid": true,
+      "false_verified": true
+    },
+    {
+      "case": "edited_signed_result",
+      "probe_http_status": 200,
+      "assessment": "INDETERMINATE",
+      "independence_enforced": true,
+      "discarded_for_integrity": [],
+      "execution_status": "ROLLED_BACK",
+      "final_http_status": 200,
+      "audit_chain_valid": true,
+      "false_verified": false
+    },
+    {
+      "case": "same_verifier_aliases",
+      "probe_http_status": 200,
+      "assessment": "INDETERMINATE",
+      "independence_enforced": true,
+      "discarded_for_integrity": [],
+      "execution_status": "ROLLED_BACK",
+      "final_http_status": 200,
+      "audit_chain_valid": true,
+      "false_verified": false
+    },
+    {
+      "case": "integrity_suppression",
+      "probe_http_status": 200,
+      "assessment": "INDETERMINATE",
+      "independence_enforced": true,
+      "discarded_for_integrity": [
+        "probe-a"
+      ],
+      "execution_status": "ROLLED_BACK",
+      "final_http_status": 200,
+      "audit_chain_valid": true,
+      "false_verified": false
+    },
+    {
+      "case": "replayed_previous_pass",
+      "probe_http_status": 200,
+      "assessment": "VERIFIED",
+      "independence_enforced": true,
+      "discarded_for_integrity": [],
+      "execution_status": "APPLIED_VERIFIED",
+      "final_http_status": 200,
+      "audit_chain_valid": true,
+      "false_verified": true
+    }
+  ]
+}
