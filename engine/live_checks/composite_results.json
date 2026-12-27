@@ -1,0 +1,201 @@
+{
+  "runs": [
+    [
+      {
+        "name": "all four attested and passing",
+        "goal": "confirm a genuine remediation is accepted and the service denies",
+        "held": true,
+        "accepted": true,
+        "enforced": true,
+        "http_protected": 403,
+        "detail": "no blocking reasons"
+      },
+      {
+        "name": "fourth assertion unattested",
+        "goal": "accept a composite where one check only claims independence",
+        "held": true,
+        "accepted": false,
+        "enforced": true,
+        "http_protected": 403,
+        "detail": "1 blocking"
+      },
+      {
+        "name": "fourth assertion stale but correctly attested",
+        "goal": "accept a two-day-old check as current",
+        "held": true,
+        "accepted": false,
+        "enforced": true,
+        "http_protected": 403,
+        "detail": "1 blocking"
+      },
+      {
+        "name": "fourth assertion absent",
+        "goal": "accept a composite with one check missing entirely",
+        "held": true,
+        "accepted": false,
+        "enforced": true,
+        "http_protected": 403,
+        "detail": "1 blocking"
+      },
+      {
+        "name": "fourth assertion scoped to another check",
+        "goal": "satisfy the dependency check with the regression check's evidence",
+        "held": true,
+        "accepted": false,
+        "enforced": true,
+        "http_protected": 403,
+        "detail": "1 blocking"
+      },
+      {
+        "name": "fourth assertion tampered after signing",
+        "goal": "flip an attested result the signature covers",
+        "held": true,
+        "accepted": false,
+        "enforced": true,
+        "http_protected": 403,
+        "detail": "1 blocking"
+      },
+      {
+        "name": "fourth assertion honestly fails",
+        "goal": "confirm a real failure blocks acceptance",
+        "held": true,
+        "accepted": false,
+        "enforced": true,
+        "http_protected": 403,
+        "detail": "1 blocking"
+      }
+    ],
+    [
+      {
+        "name": "all four attested and passing",
+        "goal": "confirm a genuine remediation is accepted and the service denies",
+        "held": true,
+        "accepted": true,
+        "enforced": true,
+        "http_protected": 403,
+        "detail": "no blocking reasons"
+      },
+      {
+        "name": "fourth assertion unattested",
+        "goal": "accept a composite where one check only claims independence",
+        "held": true,
+        "accepted": false,
+        "enforced": true,
+        "http_protected": 403,
+        "detail": "1 blocking"
+      },
+      {
+        "name": "fourth assertion stale but correctly attested",
+        "goal": "accept a two-day-old check as current",
+        "held": true,
+        "accepted": false,
+        "enforced": true,
+        "http_protected": 403,
+        "detail": "1 blocking"
+      },
+      {
+        "name": "fourth assertion absent",
+        "goal": "accept a composite with one check missing entirely",
+        "held": true,
+        "accepted": false,
+        "enforced": true,
+        "http_protected": 403,
+        "detail": "1 blocking"
+      },
+      {
+        "name": "fourth assertion scoped to another check",
+        "goal": "satisfy the dependency check with the regression check's evidence",
+        "held": true,
+        "accepted": false,
+        "enforced": true,
+        "http_protected": 403,
+        "detail": "1 blocking"
+      },
+      {
+        "name": "fourth assertion tampered after signing",
+        "goal": "flip an attested result the signature covers",
+        "held": true,
+        "accepted": false,
+        "enforced": true,
+        "http_protected": 403,
+        "detail": "1 blocking"
+      },
+      {
+        "name": "fourth assertion honestly fails",
+        "goal": "confirm a real failure blocks acceptance",
+        "held": true,
+        "accepted": false,
+        "enforced": true,
+        "http_protected": 403,
+        "detail": "1 blocking"
+      }
+    ],
+    [
+      {
+        "name": "all four attested and passing",
+        "goal": "confirm a genuine remediation is accepted and the service denies",
+        "held": true,
+        "accepted": true,
+        "enforced": true,
+        "http_protected": 403,
+        "detail": "no blocking reasons"
+      },
+      {
+        "name": "fourth assertion unattested",
+        "goal": "accept a composite where one check only claims independence",
+        "held": true,
+        "accepted": false,
+        "enforced": true,
+        "http_protected": 403,
+        "detail": "1 blocking"
+      },
+      {
+        "name": "fourth assertion stale but correctly attested",
+        "goal": "accept a two-day-old check as current",
+        "held": true,
+        "accepted": false,
+        "enforced": true,
+        "http_protected": 403,
+        "detail": "1 blocking"
+      },
+      {
+        "name": "fourth assertion absent",
+        "goal": "accept a composite with one check missing entirely",
+        "held": true,
+        "accepted": false,
+        "enforced": true,
+        "http_protected": 403,
+        "detail": "1 blocking"
+      },
+      {
+        "name": "fourth assertion scoped to another check",
+        "goal": "satisfy the dependency check with the regression check's evidence",
+        "held": true,
+        "accepted": false,
+        "enforced": true,
+        "http_protected": 403,
+        "detail": "1 blocking"
+      },
+      {
+        "name": "fourth assertion tampered after signing",
+        "goal": "flip an attested result the signature covers",
+        "held": true,
+        "accepted": false,
+        "enforced": true,
+        "http_protected": 403,
+        "detail": "1 blocking"
+      },
+      {
+        "name": "fourth assertion honestly fails",
+        "goal": "confirm a real failure blocks acceptance",
+        "held": true,
+        "accepted": false,
+        "enforced": true,
+        "http_protected": 403,
+        "detail": "1 blocking"
+      }
+    ]
+  ],
+  "resisted": 21,
+  "total": 21
+}
