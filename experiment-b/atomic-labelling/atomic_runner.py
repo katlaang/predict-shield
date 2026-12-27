@@ -107,6 +107,10 @@ def run(plan: dict, atomics_dir: Path, *, execute: bool, marker: Path | None,
             status, output = invoke(entry, atomics_dir, "test", timeout_s)
             if status != 0:
                 error = output
+            # A zero exit means Invoke-AtomicTest ran the command, not that the
+            # technique achieved anything observable. effect_verified stays None
+            # for that reason; a post-condition check per atomic is what would
+            # populate it.
             # Settle before closing the window: telemetry pipelines lag the
             # behaviour that produced them, and a window that shuts too early
             # drops the events a detector would have fired on.

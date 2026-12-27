@@ -52,6 +52,11 @@ class AtomicLabel:
     executed: bool
     cleanup_attempted: bool
     cleanup_exit_status: int | None = None
+    # Exit status says the command ran, never that the technique achieved its
+    # effect. Many atomics exit 0 having done nothing observable. Populating
+    # this needs a separate post-condition check per atomic, so it stays None
+    # until one exists and `coverage` reports how many are still unverified.
+    effect_verified: bool | None = None
     error: str | None = None
     notes: dict = field(default_factory=dict)
 
@@ -111,9 +116,14 @@ def label_events(events: list[dict], windows: list[dict], *, host_key: str = "ho
                  time_key: str = "epoch") -> list[dict]:
     """Mark each telemetry event with the atomic whose window contains it.
 
-    An event outside every window is benign by construction, which is only true
-    if the host ran nothing else during collection. That is the harness's job to
-    arrange and the README's job to state.
+    The field is `in_attack_window`, not `is_attack`, and the distinction is
+    load-bearing. A window contains the emulated technique and everything else
+    the host did at the same time, so an event inside one is co-temporal with
+    an atomic, not proven malicious. Treating window membership as an attack
+    label is only sound on a host that ran nothing else during collection, and
+    even then it labels the technique's incidental activity as attack too.
+
+    An event outside every window is benign under the same assumption.
     """
     by_host: dict[str, list[dict]] = {}
     for w in windows:
@@ -124,7 +134,7 @@ def label_events(events: list[dict], windows: list[dict], *, host_key: str = "ho
         hits = [w for w in by_host.get(host, [])
                 if when is not None and w["start_epoch"] <= when <= w["end_epoch"]]
         labelled.append(event | {
-            "is_attack": bool(hits),
+            "in_attack_window": bool(hits),
             "technique_ids": sorted({w["technique_id"] for w in hits}),
             "label_ids": sorted(w["label_id"] for w in hits)})
     return labelled
@@ -148,8 +158,12 @@ def coverage(labels: list[dict], windows: list[dict], events: list[dict],
         "atomics_with_telemetry": len(seen),
         "atomics_without_telemetry": silent,
         "events_total": len(marked),
-        "events_in_attack_window": sum(1 for e in marked if e["is_attack"]),
+        "events_in_attack_window": sum(1 for e in marked if e["in_attack_window"]),
         "techniques": sorted({rec["technique_id"] for rec in executed}),
+        "effect_unverified": sum(1 for rec in executed
+                                 if rec.get("effect_verified") is None),
+        "effect_failed": sorted(rec["label_id"] for rec in executed
+                                if rec.get("effect_verified") is False),
         "cleanup_failures": sorted(rec["label_id"] for rec in executed
                                    if rec.get("cleanup_attempted")
                                    and rec.get("cleanup_exit_status") not in (0, None)),

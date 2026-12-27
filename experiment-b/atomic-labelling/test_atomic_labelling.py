@@ -201,8 +201,32 @@ class TestWindowsAndJoin(unittest.TestCase):
                   {"host": "h1", "epoch": base + 500},
                   {"host": "other", "epoch": base + 5}]
         marked = L.label_events(events, windows)
-        self.assertEqual([e["is_attack"] for e in marked], [True, False, False])
+        self.assertEqual([e["in_attack_window"] for e in marked],
+                         [True, False, False])
         self.assertEqual(marked[0]["technique_ids"], ["T1059"])
+
+    def test_window_membership_is_not_named_as_proof_of_attack(self):
+        """The field name is the guard against over-reading the label."""
+        recs = [self.label("2026-01-01T00:00:10+00:00", "2026-01-01T00:00:20+00:00")]
+        windows = L.attack_windows(recs)
+        base = L._parse("2026-01-01T00:00:10+00:00").timestamp()
+        marked = L.label_events([{"host": "h1", "epoch": base + 1}], windows)
+        self.assertIn("in_attack_window", marked[0])
+        self.assertNotIn("is_attack", marked[0])
+
+    def test_effect_is_unverified_until_a_check_populates_it(self):
+        recs = [self.label("2026-01-01T00:00:10+00:00", "2026-01-01T00:00:20+00:00")]
+        self.assertIsNone(recs[0]["effect_verified"])
+        report = L.coverage(recs, L.attack_windows(recs), [])
+        self.assertEqual(report["effect_unverified"], 1)
+        self.assertEqual(report["effect_failed"], [])
+
+    def test_a_failed_effect_is_reported_separately_from_a_failed_cleanup(self):
+        rec = self.label("2026-01-01T00:00:10+00:00", "2026-01-01T00:00:20+00:00")
+        rec["effect_verified"] = False
+        report = L.coverage([rec], L.attack_windows([rec]), [])
+        self.assertEqual(len(report["effect_failed"]), 1)
+        self.assertEqual(report["cleanup_failures"], [])
 
     def test_coverage_reports_atomics_that_produced_no_telemetry(self):
         recs = [self.label("2026-01-01T00:00:10+00:00", "2026-01-01T00:00:20+00:00"),

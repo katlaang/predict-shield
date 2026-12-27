@@ -25,6 +25,21 @@ a published tool.
 It is also not a detection result. It produces labelled telemetry. Whether any
 detector finds the activity is a separate question, measured separately.
 
+Two limits on what the labels mean, both of which matter before anyone scores
+a detector against this data.
+
+A window contains the emulated technique *and everything else the host did at
+the same time*. The join therefore sets `in_attack_window`, not `is_attack`:
+an event inside a window is co-temporal with an atomic, not proven malicious.
+Reading window membership as an attack label is only sound on a host running
+nothing else, and even then it sweeps up the technique's incidental activity.
+
+A zero exit status means `Invoke-AtomicTest` ran the command, not that the
+technique achieved anything observable. Plenty of atomics exit cleanly having
+done nothing. `effect_verified` is therefore `None` until a per-atomic
+post-condition check populates it, and `coverage` reports how many remain
+unverified. No such check exists yet.
+
 ## Safety
 
 Atomics change the machine they run on by design: they create files, spawn
@@ -118,5 +133,5 @@ input arguments lacking defaults.
 python -m unittest discover -s experiment-b/atomic-labelling -p "test_*.py" -v
 ```
 
-18 tests cover selection, digest binding, the host guard, window padding and
-the telemetry join.
+21 tests cover selection, digest binding, the host guard, window padding, the
+telemetry join, and the reporting of unverified effects.
