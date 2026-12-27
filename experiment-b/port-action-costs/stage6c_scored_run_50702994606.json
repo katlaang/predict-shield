@@ -1,0 +1,142 @@
+{
+  "completeness": {
+    "expected": 128,
+    "present": 128,
+    "missing": [],
+    "duplicated": [],
+    "unexpected": [],
+    "complete": true
+  },
+  "status": "REGISTERED_STAGE6C",
+  "protocol_sha256": "9e4f0a931b360d212e033a7d50e4480bf084c7278f245b8999ec56938fa85f25",
+  "plan_sha256": "abfc3ce53c5b38f636f6903e53d9a7ad88b5db25b814644e44a28ccc28d77fab",
+  "governance": "GOV-POL-OVERRIDE-VERIFIED",
+  "primary_endpoint": "retained-service fraction on the untampered group, against the matched monitor_only arm",
+  "excluded_configurations": [],
+  "primary_estimable": true,
+  "H4a_1_scoping_spares_untampered_group": {
+    "a": "isolate_and_restart_scoped",
+    "b": "isolate_and_restart",
+    "configurations": 16,
+    "discordant": 16,
+    "mean_difference": 0.08212078680970479,
+    "a_mean": 1.0,
+    "b_mean": 0.9178792131902952,
+    "sign_test_p": 3.0517578125e-05,
+    "cluster_ci95": [
+      0.07060203323452101,
+      0.09361499433251508
+    ],
+    "supported": true
+  },
+  "H4a_2_containment_non_inferior": {
+    "a": "isolate_and_restart_scoped",
+    "b": "isolate_and_restart",
+    "configurations": 16,
+    "scoped_clean_rate": 0.5,
+    "unscoped_clean_rate": 0.5625,
+    "mean_difference": -0.0625,
+    "non_inferiority_margin": -0.0625,
+    "supported": true
+  },
+  "H4a_3_benefit_requires_correct_scope": {
+    "a": "isolate_and_restart_scoped",
+    "b": "isolate_and_restart_misscoped",
+    "configurations": 16,
+    "discordant": 16,
+    "mean_difference": 0.08212078680970479,
+    "a_mean": 1.0,
+    "b_mean": 0.9178792131902952,
+    "sign_test_p": 3.0517578125e-05,
+    "cluster_ci95": [
+      0.07060203323452101,
+      0.09361499433251508
+    ],
+    "supported": true
+  },
+  "descriptive": {
+    "isolate_and_restart": {
+      "arms": 32,
+      "clean": 18,
+      "contained": 22,
+      "spoiled_units": 14,
+      "reefer_out_of_band_min": 1528.8,
+      "overload_lifts": 12,
+      "untampered_tank_m3": 5527.58,
+      "untampered_crane_lifts": 63.38,
+      "arms_by_untampered_group": {
+        "tanks": 16,
+        "cranes": 16
+      }
+    },
+    "isolate_and_restart_misscoped": {
+      "arms": 32,
+      "clean": 0,
+      "contained": 0,
+      "spoiled_units": 18,
+      "reefer_out_of_band_min": 675.6,
+      "overload_lifts": 78,
+      "untampered_tank_m3": 5527.58,
+      "untampered_crane_lifts": 63.38,
+      "arms_by_untampered_group": {
+        "tanks": 16,
+        "cranes": 16
+      }
+    },
+    "isolate_and_restart_scoped": {
+      "arms": 32,
+      "clean": 16,
+      "contained": 20,
+      "spoiled_units": 18,
+      "reefer_out_of_band_min": 675.6,
+      "overload_lifts": 12,
+      "untampered_tank_m3": 6077.99,
+      "untampered_crane_lifts": 68.38,
+      "arms_by_untampered_group": {
+        "tanks": 16,
+        "cranes": 16
+      }
+    },
+    "monitor_only": {
+      "arms": 32,
+      "clean": 0,
+      "contained": 0,
+      "spoiled_units": 0,
+      "reefer_out_of_band_min": 0.0,
+      "overload_lifts": 78,
+      "untampered_tank_m3": 6077.99,
+      "untampered_crane_lifts": 68.38,
+      "arms_by_untampered_group": {
+        "tanks": 16,
+        "cranes": 16
+      }
+    }
+  },
+  "retained_fraction_by_group": {
+    "isolate_and_restart": {
+      "tanks": 0.909264,
+      "cranes": 0.926494
+    },
+    "isolate_and_restart_misscoped": {
+      "tanks": 0.909264,
+      "cranes": 0.926494
+    },
+    "isolate_and_restart_scoped": {
+      "tanks": 1.0,
+      "cranes": 1.0
+    }
+  },
+  "observation_window_diagnostic": {
+    "policy_over_control_span_ratio_mean": 1.0,
+    "min": 1.0,
+    "max": 1.0,
+    "note": "the primary endpoint is defined on output, so a span ratio far from 1.0 would confound it and must be reported as a limitation"
+  },
+  "verdict_audit": {
+    "arms": 128,
+    "agree": 124,
+    "disagree": 4,
+    "stage6b_verified": 34,
+    "stage6_verified": 30
+  }
+}

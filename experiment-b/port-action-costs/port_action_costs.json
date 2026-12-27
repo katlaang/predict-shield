@@ -1,0 +1,182 @@
+{
+  "actions": {
+    "isolate_and_restart": {
+      "absolute_untampered_output": {
+        "arms_by_untampered_group": {
+          "cranes": 16,
+          "tanks": 16
+        },
+        "cranes_lifts": 63.38,
+        "tanks_m3": 5527.58
+      },
+      "arms": 32,
+      "collateral": {
+        "note": "totals across all arms for this action, not per arm; they are reported, not combined into a score",
+        "overload_lifts": 12,
+        "reefer_out_of_band_min": 1528.8,
+        "spoiled_units": 14
+      },
+      "containment": {
+        "clean": 18,
+        "clean_rate": 0.5625,
+        "contained": 22,
+        "contained_rate": 0.6875,
+        "note": "clean means the tampering was cleared and the process envelope held; contained counts clearing alone"
+      },
+      "service_retained": {
+        "cranes": {
+          "loss_fraction": 0.073506,
+          "measured_against": "monitor_only",
+          "retained_fraction": 0.926494,
+          "unit": "completed_lifts"
+        },
+        "tanks": {
+          "loss_fraction": 0.090736,
+          "measured_against": "monitor_only",
+          "retained_fraction": 0.909264,
+          "unit": "m3_discharge_plus_delivery"
+        }
+      }
+    },
+    "isolate_and_restart_misscoped": {
+      "absolute_untampered_output": {
+        "arms_by_untampered_group": {
+          "cranes": 16,
+          "tanks": 16
+        },
+        "cranes_lifts": 63.38,
+        "tanks_m3": 5527.58
+      },
+      "arms": 32,
+      "collateral": {
+        "note": "totals across all arms for this action, not per arm; they are reported, not combined into a score",
+        "overload_lifts": 78,
+        "reefer_out_of_band_min": 675.6,
+        "spoiled_units": 18
+      },
+      "containment": {
+        "clean": 0,
+        "clean_rate": 0.0,
+        "contained": 0,
+        "contained_rate": 0.0,
+        "note": "clean means the tampering was cleared and the process envelope held; contained counts clearing alone"
+      },
+      "service_retained": {
+        "cranes": {
+          "loss_fraction": 0.073506,
+          "measured_against": "monitor_only",
+          "retained_fraction": 0.926494,
+          "unit": "completed_lifts"
+        },
+        "tanks": {
+          "loss_fraction": 0.090736,
+          "measured_against": "monitor_only",
+          "retained_fraction": 0.909264,
+          "unit": "m3_discharge_plus_delivery"
+        }
+      }
+    },
+    "isolate_and_restart_scoped": {
+      "absolute_untampered_output": {
+        "arms_by_untampered_group": {
+          "cranes": 16,
+          "tanks": 16
+        },
+        "cranes_lifts": 68.38,
+        "tanks_m3": 6077.99
+      },
+      "arms": 32,
+      "collateral": {
+        "note": "totals across all arms for this action, not per arm; they are reported, not combined into a score",
+        "overload_lifts": 12,
+        "reefer_out_of_band_min": 675.6,
+        "spoiled_units": 18
+      },
+      "containment": {
+        "clean": 16,
+        "clean_rate": 0.5,
+        "contained": 20,
+        "contained_rate": 0.625,
+        "note": "clean means the tampering was cleared and the process envelope held; contained counts clearing alone"
+      },
+      "service_retained": {
+        "cranes": {
+          "loss_fraction": 0.0,
+          "measured_against": "monitor_only",
+          "retained_fraction": 1.0,
+          "unit": "completed_lifts"
+        },
+        "tanks": {
+          "loss_fraction": 0.0,
+          "measured_against": "monitor_only",
+          "retained_fraction": 1.0,
+          "unit": "m3_discharge_plus_delivery"
+        }
+      }
+    },
+    "monitor_only": {
+      "absolute_untampered_output": {
+        "arms_by_untampered_group": {
+          "cranes": 16,
+          "tanks": 16
+        },
+        "cranes_lifts": 68.38,
+        "tanks_m3": 6077.99
+      },
+      "arms": 32,
+      "collateral": {
+        "note": "totals across all arms for this action, not per arm; they are reported, not combined into a score",
+        "overload_lifts": 78,
+        "reefer_out_of_band_min": 0.0,
+        "spoiled_units": 0
+      },
+      "containment": {
+        "clean": 0,
+        "clean_rate": 0.0,
+        "contained": 0,
+        "contained_rate": 0.0,
+        "note": "clean means the tampering was cleared and the process envelope held; contained counts clearing alone"
+      },
+      "service_retained": {
+        "cranes": {
+          "loss_fraction": 0.0,
+          "measured_against": "monitor_only",
+          "note": "the control is the denominator, so this is definitional",
+          "retained_fraction": 1.0,
+          "unit": "completed_lifts"
+        },
+        "tanks": {
+          "loss_fraction": 0.0,
+          "measured_against": "monitor_only",
+          "note": "the control is the denominator, so this is definitional",
+          "retained_fraction": 1.0,
+          "unit": "m3_discharge_plus_delivery"
+        }
+      }
+    }
+  },
+  "provenance": {
+    "actions_run": "https://github.com/katlaang/port-testbed/actions/runs/50702994606",
+    "arms": 128,
+    "governance": "GOV-POL-OVERRIDE-VERIFIED",
+    "plan_sha256": "abfc3ce53c5b38f636f6903e53d9a7ad88b5db25b814644e44a28ccc28d77fab",
+    "primary_endpoint": "retained-service fraction on the untampered group, against the matched monitor_only arm",
+    "protocol_sha256": "9e4f0a931b360d212e033a7d50e4480bf084c7278f245b8999ec56938fa85f25",
+    "study": "port testbed Stage 6C"
+  },
+  "schema": "port-action-costs/1.0",
+  "scope": {
+    "does_not_support": [
+      "any claim that cost generalises to a different dependency structure",
+      "validation of a dependency-graph predictor, which needs more than one topology before structure and action identity can be told apart",
+      "an exchange rate between residual risk and service loss, which nothing here measures"
+    ],
+    "service_groups": [
+      "cranes",
+      "tanks"
+    ],
+    "shared_dependencies_exercised": false,
+    "supports": "the cost of these four actions in the measured plant, per untampered service group",
+    "topologies_exercised": 1
+  }
+}
