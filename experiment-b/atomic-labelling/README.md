@@ -34,6 +34,13 @@ an event inside a window is co-temporal with an atomic, not proven malicious.
 Reading window membership as an attack label is only sound on a host running
 nothing else, and even then it sweeps up the technique's incidental activity.
 
+An atomic that exited non-zero produces no window by default. The invocation
+failed or timed out, so the interval holds ordinary host activity rather than
+the technique, and a window over it would label that activity as co-temporal
+with an attack that never ran. `include_failed=True` overrides this for the
+timeout case, where partial activity may exist, and every window records which
+choice produced it.
+
 A zero exit status means `Invoke-AtomicTest` ran the command, not that the
 technique achieved anything observable. Plenty of atomics exit cleanly having
 done nothing. `effect_verified` is therefore `None` until a per-atomic
@@ -133,5 +140,6 @@ input arguments lacking defaults.
 python -m unittest discover -s experiment-b/atomic-labelling -p "test_*.py" -v
 ```
 
-21 tests cover selection, digest binding, the host guard, window padding, the
-telemetry join, and the reporting of unverified effects.
+24 tests cover selection, digest binding, the host guard, window padding, the
+exclusion of failed invocations, the telemetry join, and the reporting of
+unverified effects.

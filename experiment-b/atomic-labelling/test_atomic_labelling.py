@@ -169,11 +169,13 @@ class TestHostGuard(unittest.TestCase):
 
 
 class TestWindowsAndJoin(unittest.TestCase):
-    def label(self, start, end, *, host="h1", technique="T1059", executed=True):
+    def label(self, start, end, *, host="h1", technique="T1059", executed=True,
+              exit_status=0):
         return L.AtomicLabel(
             plan_id="plan-x", technique_id=technique, atomic_guid="g",
             name="n", host=host, executor="sh", atomic_sha256="s",
-            started_utc=start, ended_utc=end, duration_s=1.0, exit_status=0,
+            started_utc=start, ended_utc=end, duration_s=1.0,
+            exit_status=exit_status,
             executed=executed, cleanup_attempted=True,
             cleanup_exit_status=0).as_record()
 
@@ -204,6 +206,27 @@ class TestWindowsAndJoin(unittest.TestCase):
         self.assertEqual([e["in_attack_window"] for e in marked],
                          [True, False, False])
         self.assertEqual(marked[0]["technique_ids"], ["T1059"])
+
+    def test_failed_invocation_produces_no_window_by_default(self):
+        """A technique that did not run cannot have been co-temporal with anything."""
+        recs = [self.label("2026-01-01T00:00:10+00:00", "2026-01-01T00:00:20+00:00",
+                           exit_status=1),
+                self.label("2026-01-01T00:01:10+00:00", "2026-01-01T00:01:20+00:00",
+                           exit_status=124)]
+        self.assertEqual(L.attack_windows(recs), [])
+        self.assertEqual(len(L.attack_windows(recs, include_failed=True)), 2)
+
+    def test_coverage_lists_non_zero_exits(self):
+        recs = [self.label("2026-01-01T00:00:10+00:00", "2026-01-01T00:00:20+00:00"),
+                self.label("2026-01-01T00:01:10+00:00", "2026-01-01T00:01:20+00:00",
+                           exit_status=124)]
+        report = L.coverage(recs, L.attack_windows(recs), [])
+        self.assertEqual(len(report["atomics_exited_non_zero"]), 1)
+
+    def test_windows_record_whether_failures_were_included(self):
+        recs = [self.label("2026-01-01T00:00:10+00:00", "2026-01-01T00:00:20+00:00")]
+        self.assertFalse(L.attack_windows(recs)[0]["include_failed"])
+        self.assertTrue(L.attack_windows(recs, include_failed=True)[0]["include_failed"])
 
     def test_window_membership_is_not_named_as_proof_of_attack(self):
         """The field name is the guard against over-reading the label."""

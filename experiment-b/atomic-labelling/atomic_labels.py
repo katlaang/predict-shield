@@ -87,19 +87,29 @@ def _parse(ts: str) -> datetime:
 
 
 def attack_windows(labels: list[dict], pad_before_s: float = 0.0,
-                   pad_after_s: float = 0.0) -> list[dict]:
+                   pad_after_s: float = 0.0, *,
+                   include_failed: bool = False) -> list[dict]:
     """Attack intervals per host, with padding fixed in advance and recorded.
 
     Detection can fire slightly after the behaviour that caused it, so a window
     usually needs a tail. Choosing that tail after seeing the scores is how a
     null becomes a result, so it is an argument here and it is written into
     every window it produced.
+
+    An atomic that exited non-zero is excluded by default. The invocation
+    failed or timed out, so whatever happened in that interval is not the
+    technique, and a window over it would mark ordinary host activity as
+    co-temporal with an attack that never ran. A timeout can leave partial
+    activity behind, which is why `include_failed` exists, but turning it on
+    means the windows no longer correspond to techniques that completed.
     """
     if pad_before_s < 0 or pad_after_s < 0:
         raise ValueError("Padding must not be negative")
     out = []
     for rec in labels:
         if not rec.get("executed"):
+            continue
+        if not include_failed and rec.get("exit_status") not in (0, None):
             continue
         start = _parse(rec["started_utc"]).timestamp() - pad_before_s
         end = _parse(rec["ended_utc"]).timestamp() + pad_after_s
@@ -108,7 +118,9 @@ def attack_windows(labels: list[dict], pad_before_s: float = 0.0,
         out.append({"label_id": rec["label_id"], "technique_id": rec["technique_id"],
                     "atomic_guid": rec["atomic_guid"], "host": rec["host"],
                     "start_epoch": start, "end_epoch": end,
-                    "pad_before_s": pad_before_s, "pad_after_s": pad_after_s})
+                    "pad_before_s": pad_before_s, "pad_after_s": pad_after_s,
+                    "include_failed": include_failed,
+                    "exit_status": rec.get("exit_status")})
     return sorted(out, key=lambda w: (w["host"], w["start_epoch"]))
 
 
@@ -155,6 +167,8 @@ def coverage(labels: list[dict], windows: list[dict], events: list[dict],
     return {
         "atomics_planned": len(labels),
         "atomics_executed": len(executed),
+        "atomics_exited_non_zero": sorted(rec["label_id"] for rec in executed
+                                          if rec.get("exit_status") not in (0, None)),
         "atomics_with_telemetry": len(seen),
         "atomics_without_telemetry": silent,
         "events_total": len(marked),
