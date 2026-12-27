@@ -42,6 +42,8 @@ def plan_case(*, case_id: str, discovery: dict, advisories: list[dict],
               predictions: tuple[ActionPrediction,...]=(),
               scope_snapshot: EvidenceSnapshot | None=None,
               finding_evidence: tuple[Evidence,...]=(),
+              action_applicability_evidence: tuple[Evidence,...] | None=None,
+              action_verification_checks: dict[str, tuple[str,...]] | None=None,
               remaining_error_budgets: dict[str,float] | None=None,
               service_dependencies: list[dict] | None=None,
               now: datetime | None=None) -> dict:
@@ -51,6 +53,16 @@ def plan_case(*, case_id: str, discovery: dict, advisories: list[dict],
         now=datetime.now(timezone.utc)
     if now.tzinfo is None:
         raise ValueError("Current timestamp must be timezone-aware")
+    if (action_applicability_evidence is None) != (action_verification_checks is None):
+        raise ValueError("Action applicability evidence and check bindings must be supplied together")
+    if action_verification_checks is not None:
+        catalog_ids = {a.action_id for a in actions}
+        permitted_checks = set(verification_check_ids)
+        for action_id, checks in action_verification_checks.items():
+            if (action_id not in catalog_ids or not isinstance(checks, tuple)
+                    or not checks or len(set(checks)) != len(checks)
+                    or not set(checks) <= permitted_checks):
+                raise ValueError("Invalid action-specific verification check binding")
     if not verify_digest(discovery):
         raise ValueError("Untrusted or altered discovery report")
     graph=build_dependency_graph(discovery,service_dependencies=service_dependencies)
@@ -117,22 +129,55 @@ def plan_case(*, case_id: str, discovery: dict, advisories: list[dict],
     if applicability.outcome is not Outcome.VERIFIED:
         report["reason"]="Independent CVE applicability not verified: "+applicability.reason
         return report
-    selected_action=next(a for a in actions if a.action_id==item["action_id"])
-    # The proposal merely narrows the action catalog. The calibrated learned
-    # effect estimator and independent selector remain mandatory.
-    screened=select_action(scope_snapshot,(selected_action,),predictions,
+    proposed_action=next(a for a in actions if a.action_id==item["action_id"])
+    candidates=(proposed_action,)
+    checks_for_selection=tuple(item["verification_check_ids"])
+    if action_applicability_evidence is not None:
+        # A model suggestion identifies the finding. Alternative actions must
+        # independently establish applicability to this exact case and finding.
+        # A registered action-specific check is also required for each one.
+        assert action_verification_checks is not None
+        supported=[]
+        applicability_by_action={}
+        for action in actions:
+            assertion=("action-applicable:"+case_id+":"+action.action_id+":"+
+                       item["cve"]+":"+item["purl"])
+            result=assess(item["asset_id"],assertion,list(action_applicability_evidence),
+                          required_independent_checks=1,max_age_seconds=3600,now=now)
+            checks=action_verification_checks.get(action.action_id, ())
+            applicability_by_action[action.action_id]={
+                "status":result.outcome.value,
+                "evidence_sources":list(result.evidence_sources),
+                "has_registered_checks":bool(checks),
+            }
+            if result.outcome is Outcome.VERIFIED and checks:
+                supported.append(action)
+        report["action_applicability"]=applicability_by_action
+        candidates=tuple(supported)
+    # Future predictions cannot be evidence available at planning time.
+    usable_predictions=tuple(p for p in predictions if p.predicted_at <= now)
+    screened=select_action(scope_snapshot,candidates,usable_predictions,
                            dict(remaining_error_budgets or {}))
     report["policy_screened"]=_serialize_screened(screened.screened)
     if screened.abstained or screened.selected is None:
         report["reason"]="Existing independent action gate abstained: "+screened.reason
         return report
+    selected_id=screened.selected.action_id
+    if action_verification_checks is not None:
+        checks_for_selection=action_verification_checks[selected_id]
     report["selection_status"]="ELIGIBLE_LAB_PLAN"
     report["scope_snapshot_id"]=scope_snapshot.snapshot_id
-    report["selected_action_model_fingerprint"]=next(p.training_fingerprint for p in predictions if p.action_id==screened.selected.action_id)
-    report["selected_action"]=screened.selected.action_id
+    report["selected_action_model_fingerprint"]=next(p.training_fingerprint for p in usable_predictions if p.action_id==selected_id)
+    report["selected_action"]=selected_id
     report["selection_score"]=screened.selected.score
-    report["proposed_verification_check_ids"]=item["verification_check_ids"]
-    report["reason"]="AI proposal matched independent applicability, scope and policy gate"
+    report["ranked_eligible_actions"]=[
+        {"action_id":a.action_id,"score":a.score,
+         "estimated_residual_risk":a.estimated_residual_risk,
+         "normalized_service_disruption":a.normalized_service_disruption}
+        for a in screened.eligible
+    ]
+    report["proposed_verification_check_ids"]=list(checks_for_selection)
+    report["reason"]="Selected a policy-eligible action for the independently verified finding"
     # No execution token and no authority is included in a planning record.
     return report
 

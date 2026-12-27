@@ -68,7 +68,7 @@ def applicable(positive=True, independent=True):
 def predicted(snapshot):
     return ActionPrediction(action_id=ACTION.action_id,
         snapshot_id=snapshot.snapshot_id,model_name="synthetic-outcome-model",
-        model_version="fixture",predicted_at=NOW+timedelta(seconds=1),
+        model_version="fixture",predicted_at=NOW,
         residual_risk=Interval(.1,.2,.3),
         additional_errors={"authorization":Interval(1,2,3)},
         calibration_supported=True,training_fingerprint="synthetic")
@@ -104,6 +104,62 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(result["policy_screened"]["resync_policy"]["decision"],
                          "ELIGIBLE_AUTOMATIC")
         self.assertFalse(result["dispatch_authorized"])
+
+    def test_verified_alternatives_are_ranked_by_predicted_risk(self):
+        from dataclasses import replace
+        d=discovery(); snapshot=snap(d)
+        alternative=CandidateAction("restart_policy",ActionTier.AUTOMATIC,
+            ("authorization",),"Revoked operation denied",reversible=True)
+        base=replace(predicted(snapshot),residual_risk=Interval(.5,.6,.7))
+        better=replace(predicted(snapshot),action_id=alternative.action_id,
+                       residual_risk=Interval(.05,.1,.2))
+        def support(action,case="test-case",independent=True):
+            return Evidence(ASSET,"action-applicable:"+case+":"+action+":"+CVE+":"+PURL,
+                            True,NOW,"independent-action-observer",independent)
+        def plan(evidence,checks):
+            return plan_case(case_id="test-case",discovery=d,advisories=advisories(),
+                local_model=FakeAdvisor(),actions=(ACTION,alternative),
+                verification_check_ids=("independent-deny","restart-check"),
+                scope_snapshot=snapshot,finding_evidence=(applicable(),),
+                predictions=(base,better),remaining_error_budgets={"authorization":10},
+                action_applicability_evidence=evidence,action_verification_checks=checks,now=NOW)
+        checks={ACTION.action_id:("independent-deny",),
+                alternative.action_id:("restart-check",)}
+        result=plan((support(ACTION.action_id),support(alternative.action_id)),checks)
+        self.assertEqual(result["selected_action"],alternative.action_id)
+        self.assertEqual(result["proposed_verification_check_ids"],["restart-check"])
+        self.assertEqual(len(result["ranked_eligible_actions"]),2)
+        self.assertFalse(result["dispatch_authorized"])
+        unsafe=replace(better,additional_errors={"authorization":Interval(9,10,12)})
+        blocked=plan_case(case_id="test-case",discovery=d,advisories=advisories(),
+            local_model=FakeAdvisor(),actions=(ACTION,alternative),
+            verification_check_ids=("independent-deny","restart-check"),
+            scope_snapshot=snapshot,finding_evidence=(applicable(),),
+            predictions=(base,unsafe),remaining_error_budgets={"authorization":10},
+            action_applicability_evidence=(support(ACTION.action_id),support(alternative.action_id)),
+            action_verification_checks=checks,now=NOW)
+        self.assertEqual(blocked["selected_action"],ACTION.action_id)
+        self.assertNotEqual(blocked["policy_screened"][alternative.action_id]["decision"],
+                            "ELIGIBLE_AUTOMATIC")
+        wrong=plan((support(ACTION.action_id),support(alternative.action_id,case="other")),checks)
+        self.assertEqual(wrong["selected_action"],ACTION.action_id)
+        self.assertEqual(wrong["action_applicability"][alternative.action_id]["status"],"INDETERMINATE")
+        untrusted=plan((support(ACTION.action_id,independent=False),),checks)
+        self.assertIsNone(untrusted["selected_action"])
+        missing_check=plan((support(alternative.action_id),),{ACTION.action_id:("independent-deny",)})
+        self.assertIsNone(missing_check["selected_action"])
+        with self.assertRaisesRegex(ValueError,"verification check"):
+            plan((),{alternative.action_id:("unregistered",)})
+
+    def test_future_action_prediction_cannot_select(self):
+        from dataclasses import replace
+        d=discovery(); snapshot=snap(d)
+        future=replace(predicted(snapshot),predicted_at=NOW+timedelta(seconds=1))
+        result=run(d,scope_snapshot=snapshot,finding_evidence=(applicable(),),
+                   predictions=(future,),remaining_error_budgets={"authorization":10})
+        self.assertIsNone(result["selected_action"])
+        self.assertEqual(result["policy_screened"][ACTION.action_id]["decision"],
+                         "ESCALATE_FOR_EVIDENCE")
 
     def test_optimistic_llm_without_independent_applicability_cannot_select(self):
         d=discovery();snapshot=snap(d)
