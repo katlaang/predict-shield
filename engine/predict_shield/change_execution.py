@@ -154,21 +154,60 @@ class AuditLog:
         self._lock = threading.Lock()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.touch(exist_ok=True)
+        # Cached tail of the chain, as (file size, next sequence, last hash,
+        # approvals seen). The file stays the only source of truth: the size
+        # it had when the cache was taken is kept alongside, and any
+        # difference discards the cache and reads the file again, so an append
+        # by another process or a truncation is picked up rather than written
+        # over. See _tail_state.
+        self._cache: tuple[int, int, str, frozenset] | None = None
+
+    def _size(self) -> int:
+        try:
+            return self.path.stat().st_size
+        except FileNotFoundError:
+            return 0
+
+    def _tail_state(self) -> tuple[int, str, frozenset]:
+        """The next sequence number, the last record's hash, and the approvals
+        already recorded.
+
+        Reading the whole file to answer this made appending quadratic in the
+        number of records: every append parsed every earlier record to learn
+        two values from the last one. A log of 2,000 records took six seconds
+        to build and 10,000 would have taken minutes, which an append-only
+        audit log cannot afford, since the cost falls on the operation being
+        recorded.
+        """
+        size = self._size()
+        if self._cache is not None and self._cache[0] == size:
+            return self._cache[1], self._cache[2], self._cache[3]
+        existing = self.records()
+        sequence = len(existing)
+        previous = existing[-1]["record_sha256"] if existing else self.GENESIS
+        approvals = frozenset(
+            tuple(r["approval_used"]) for r in existing
+            if isinstance(r.get("approval_used"), list) and len(r["approval_used"]) == 2)
+        self._cache = (size, sequence, previous, approvals)
+        return sequence, previous, approvals
 
     def records(self) -> list[dict]:
         return [json.loads(line) for line in self.path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
     def append(self, record: dict) -> dict:
         with self._lock:
-            existing = self.records()
-            previous = existing[-1]["record_sha256"] if existing else self.GENESIS
-            body = dict(record, sequence=len(existing), previous_sha256=previous,
+            sequence, previous, approvals = self._tail_state()
+            body = dict(record, sequence=sequence, previous_sha256=previous,
                         recorded_at=datetime.now(timezone.utc).isoformat())
             body["record_sha256"] = _sha256(_canonical(body))
             with self.path.open("a", encoding="utf-8") as handle:
                 handle.write(json.dumps(body, sort_keys=True) + "\n")
                 handle.flush()
                 os.fsync(handle.fileno())
+            used = body.get("approval_used")
+            if isinstance(used, list) and len(used) == 2:
+                approvals = approvals | {tuple(used)}
+            self._cache = (self._size(), sequence + 1, body["record_sha256"], approvals)
             return body
 
     def verify_chain(self) -> bool:
@@ -183,7 +222,14 @@ class AuditLog:
         return True
 
     def approval_used(self, change_digest: str, approver_id: str) -> bool:
-        return any(r.get("approval_used") == [change_digest, approver_id] for r in self.records())
+        """Whether this approval has already been spent.
+
+        Answered from the cached tail, which is discarded whenever the file's
+        size differs from the size it had when the cache was taken, so a
+        record appended by another process is still seen. verify_chain still
+        reads every record, which is what it is for.
+        """
+        return (change_digest, approver_id) in self._tail_state()[2]
 
 
 # ---------------------------------------------------------------- adapters
