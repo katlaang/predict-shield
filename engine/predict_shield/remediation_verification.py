@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .assessment import Assessment, Evidence, Outcome, all_independence_enforced, assess
+from .assessment import Assessment, Evidence, Outcome, all_independence_enforced, assess, require_distinct_scopes
 
 # Every remediation this module evaluates must clear all four of these
 # assertions. Adding a fifth required check later means adding its name
@@ -86,22 +86,7 @@ def evaluate(scope: dict[str, tuple[str, str]], evidence: list[Evidence],
     as satisfied or skipped. `assess_kwargs` (e.g. `required_independent_checks`,
     `max_age_seconds`, `now`) are passed through to every `assess()` call.
     """
-    missing = [name for name in REQUIRED_ASSERTIONS if name not in scope]
-    if missing:
-        raise ValueError("Missing required assertion scope for: " + ", ".join(missing))
-    # Four required assertions aliased onto one scope is one assertion counted
-    # four times. Raising on a missing name while allowing a duplicated one
-    # would close the obvious hole and leave the quieter one open: both end
-    # with a check that never ran being reported as a check that passed.
-    seen: dict[tuple[str, str], str] = {}
-    aliased = []
-    for name in REQUIRED_ASSERTIONS:
-        first = seen.setdefault(scope[name], name)
-        if first != name:
-            aliased.append(f"{name} duplicates {first} at {scope[name]}")
-    if aliased:
-        raise ValueError("Required assertions must have distinct scopes: "
-                         + "; ".join(aliased))
+    require_distinct_scopes(REQUIRED_ASSERTIONS, scope)
     assessments = {
         name: assess(*scope[name], evidence, **assess_kwargs)
         for name in REQUIRED_ASSERTIONS

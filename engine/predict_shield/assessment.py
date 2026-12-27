@@ -132,3 +132,34 @@ def all_independence_enforced(assessments) -> bool:
     values = assessments.values() if hasattr(assessments, "values") else assessments
     values = list(values)
     return bool(values) and all(a.independence_enforced for a in values)
+
+
+def require_distinct_scopes(required: tuple[str, ...],
+                            scope: dict[str, tuple[str, str]]) -> None:
+    """Refuse a composite whose required assertions do not have distinct scopes.
+
+    Every composite in this engine judges a remediation by assessing several
+    named requirements and accepting only if all of them verify. That holds
+    only while each name points at a different (asset, assertion) pair. Point
+    two names at one pair and a single piece of evidence satisfies both, so a
+    check that never ran is reported as a check that passed, and four
+    requirements collapsed onto one scope is one requirement counted four
+    times.
+
+    Raising on a missing name while allowing a duplicated one closes the
+    obvious hole and leaves the quieter one open, so both are refused here.
+    Callers raise rather than return a verdict because a composite that cannot
+    be evaluated has no outcome to report.
+    """
+    missing = [name for name in required if name not in scope]
+    if missing:
+        raise ValueError("Missing required assertion scope for: " + ", ".join(missing))
+    seen: dict[tuple[str, str], str] = {}
+    aliased = []
+    for name in required:
+        first = seen.setdefault(scope[name], name)
+        if first != name:
+            aliased.append(f"{name} duplicates {first} at {scope[name]}")
+    if aliased:
+        raise ValueError("Required assertions must have distinct scopes: "
+                         + "; ".join(aliased))

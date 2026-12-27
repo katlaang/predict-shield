@@ -93,7 +93,7 @@ from html.parser import HTMLParser
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
-from .assessment import Evidence, Outcome, all_independence_enforced, assess
+from .assessment import Evidence, Outcome, all_independence_enforced, assess, require_distinct_scopes
 
 SOURCE_PREFIX = "script-integrity:"
 
@@ -627,9 +627,7 @@ def evaluate(scope: dict, evidence: list, **assess_kwargs) -> ScriptIntegrityVer
     and report whether it is accepted as a whole, following the same
     all-four-or-nothing rule `sast_findings.evaluate_fix()` and
     `remediation_verification.evaluate()` use."""
-    missing = [name for name in REQUIRED_ASSERTIONS if name not in scope]
-    if missing:
-        raise ValueError("Missing required assertion scope for: " + ", ".join(missing))
+    require_distinct_scopes(REQUIRED_ASSERTIONS, scope)
     assessments = {
         name: assess(*scope[name], evidence, **assess_kwargs)
         for name in REQUIRED_ASSERTIONS

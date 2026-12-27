@@ -71,7 +71,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from .assessment import Assessment, Evidence, Outcome, all_independence_enforced, assess
+from .assessment import Assessment, Evidence, Outcome, all_independence_enforced, assess, require_distinct_scopes
 
 SOURCE_PREFIX = "sast:"
 
@@ -270,9 +270,7 @@ def evaluate_fix(scope: dict[str, tuple[str, str]], evidence: list[Evidence], *,
     treating a required check as satisfied or skipped.
     """
     required = REQUIRED_ASSERTIONS + ((VULNERABILITY_BEHAVIOR_ABSENT,) if require_dynamic else ())
-    missing = [name for name in required if name not in scope]
-    if missing:
-        raise ValueError("Missing required assertion scope for: " + ", ".join(missing))
+    require_distinct_scopes(required, scope)
     assessments = {
         name: assess(*scope[name], evidence, **assess_kwargs)
         for name in required
