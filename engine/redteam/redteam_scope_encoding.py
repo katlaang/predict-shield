@@ -122,6 +122,27 @@ def main() -> None:
           dict(asset="plant-1", assertion="tank_level_safe", observed_pass=False),
           expect_verifies=False)
 
+    # The fields are packed as JSON, which encodes a list or a mapping
+    # structurally rather than refusing it, so a caller passing one where a
+    # string belongs would have it attested without complaint. These confirm
+    # the type checks refuse instead.
+    def judge_refused(name: str, goal: str, issued: dict) -> None:
+        try:
+            registry.attest("probe-a", observed_at=NOW, **issued)
+            results.append(Attack(name, goal, False, "attested without complaint"))
+        except ValueError as exc:
+            results.append(Attack(name, goal, True, f"refused: {exc}"))
+
+    judge_refused("asset given as a list",
+                  "have a structured value attested in place of an asset name",
+                  dict(asset=["plant-1", "tank_level_safe"], assertion="c", observed_pass=True))
+    judge_refused("assertion given as a mapping",
+                  "have a mapping attested in place of an assertion string",
+                  dict(asset="plant-1", assertion={"a": 1}, observed_pass=True))
+    judge_refused("result given as a number",
+                  "attest a non-boolean result that reads as a pass",
+                  dict(asset="plant-1", assertion="tank_level_safe", observed_pass=1))
+
     width = max(len(r.name) for r in results)
     for r in results:
         print(f"{r.name:{width}s}  {'HELD' if r.held else 'BROKE':6s} {r.observed}")

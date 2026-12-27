@@ -30,6 +30,7 @@ had not run.
 from __future__ import annotations
 
 import hmac
+import json
 from dataclasses import dataclass
 from datetime import datetime
 from hashlib import sha256
@@ -109,27 +110,37 @@ def _payload(asset: str, assertion: str, observed_pass: bool | None,
              observed_at: datetime, source: str) -> bytes:
     """Everything the tag covers. Editing any of it invalidates the tag.
 
-    Each field is written as its byte length, a colon, then its bytes, so the
-    encoding is injective whatever the fields contain. An earlier version
-    joined the fields with a separator byte, which is unambiguous only while
-    no field contains that byte, and nothing here constrains an asset name or
-    an assertion string. Where a field could carry the separator, two
-    different scopes encoded to the same bytes and so to the same tag: a tag
-    issued for asset "plant-1" and assertion "a<US>b" verified for asset
-    "plant-1<US>a" and assertion "b", because the boundary between the two
-    fields had moved and the tag could not tell. Length prefixing removes the
-    ambiguity rather than forbidding the byte, which would have left the same
-    defect waiting behind an input check.
+    The fields are packed as one compact JSON array, which is injective:
+    every field is delimited by the grammar and every string is escaped, so
+    no content can move the boundary between one field and the next. The
+    first version joined them with a separator byte, which holds only while
+    no field contains that byte, and nothing constrains an asset name or an
+    assertion string. Where one carried the separator, two different scopes
+    packed to identical bytes and so to an identical tag: a tag issued for
+    asset "plant-1" and assertion "a<US>b" verified for asset "plant-1<US>a"
+    and assertion "b", because the boundary had moved and the tag could not
+    tell. Forbidding the byte would have left the same defect waiting behind
+    an input check.
 
-    The version string is covered too and has been raised, so a tag issued
-    under the old encoding does not verify under this one.
+    This is the same canonical JSON the Ed25519 verification attestation
+    uses, so both attestation paths in the engine encode the same way and one
+    review covers both.
+
+    The types are checked rather than coerced. JSON will encode a list or a
+    mapping structurally, so a caller passing one where a string belongs
+    would have it attested without complaint, and a non-boolean result would
+    be attested as a number. Each of those is a caller error, and an error
+    raised here is cheaper than a tag nobody can account for.
     """
     if observed_at.tzinfo is None:
         raise ValueError("observed_at must be timezone-aware to be attested")
-    fields = (ATTESTATION_VERSION, asset, assertion, repr(observed_pass),
-              observed_at.isoformat(), source)
-    out = bytearray()
-    for field in fields:
-        encoded = field.encode("utf-8")
-        out += str(len(encoded)).encode("ascii") + b":" + encoded
-    return bytes(out)
+    for name, value in (("asset", asset), ("assertion", assertion), ("source", source)):
+        if type(value) is not str:
+            raise ValueError(f"{name} must be a string to be attested")
+    if observed_pass is not None and type(observed_pass) is not bool:
+        raise ValueError("observed_pass must be a boolean or None to be attested")
+    return json.dumps(
+        [ATTESTATION_VERSION, asset, assertion, observed_pass,
+         observed_at.isoformat(), source],
+        ensure_ascii=True, separators=(",", ":"), allow_nan=False,
+    ).encode("utf-8")

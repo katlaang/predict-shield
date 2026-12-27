@@ -8,5 +8,8 @@ source name absorbed from the assertion           HELD   does not verify
 a field that legitimately contains the separator  HELD   verifies
 one source's tag presented as another's           HELD   does not verify
 result flipped under the same tag                 HELD   does not verify
+asset given as a list                             HELD   refused: asset must be a string to be attested
+assertion given as a mapping                      HELD   refused: assertion must be a string to be attested
+result given as a number                          HELD   refused: observed_pass must be a boolean or None to be attested
 
-10 of 10 resisted.
+13 of 13 resisted.
