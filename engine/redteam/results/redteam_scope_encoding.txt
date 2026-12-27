@@ -1,0 +1,12 @@
+honest tag for its own scope                      HELD   verifies
+boundary moved left between asset and assertion   HELD   does not verify
+boundary moved right between asset and assertion  HELD   does not verify
+assertion absorbs the observed result             HELD   does not verify
+empty asset absorbing the assertion               HELD   does not verify
+version string replayed inside the asset          HELD   does not verify
+source name absorbed from the assertion           HELD   does not verify
+a field that legitimately contains the separator  HELD   verifies
+one source's tag presented as another's           HELD   does not verify
+result flipped under the same tag                 HELD   does not verify
+
+10 of 10 resisted.

@@ -34,7 +34,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from hashlib import sha256
 
-ATTESTATION_VERSION = "ps-independence/1"
+ATTESTATION_VERSION = "ps-independence/2"
 
 
 @dataclass(frozen=True)
@@ -107,8 +107,29 @@ class SourceRegistry:
 
 def _payload(asset: str, assertion: str, observed_pass: bool | None,
              observed_at: datetime, source: str) -> bytes:
-    """Everything the tag covers. Editing any of it invalidates the tag."""
+    """Everything the tag covers. Editing any of it invalidates the tag.
+
+    Each field is written as its byte length, a colon, then its bytes, so the
+    encoding is injective whatever the fields contain. An earlier version
+    joined the fields with a separator byte, which is unambiguous only while
+    no field contains that byte, and nothing here constrains an asset name or
+    an assertion string. Where a field could carry the separator, two
+    different scopes encoded to the same bytes and so to the same tag: a tag
+    issued for asset "plant-1" and assertion "a<US>b" verified for asset
+    "plant-1<US>a" and assertion "b", because the boundary between the two
+    fields had moved and the tag could not tell. Length prefixing removes the
+    ambiguity rather than forbidding the byte, which would have left the same
+    defect waiting behind an input check.
+
+    The version string is covered too and has been raised, so a tag issued
+    under the old encoding does not verify under this one.
+    """
     if observed_at.tzinfo is None:
         raise ValueError("observed_at must be timezone-aware to be attested")
-    return "\x1f".join((ATTESTATION_VERSION, asset, assertion, repr(observed_pass),
-                        observed_at.isoformat(), source)).encode("utf-8")
+    fields = (ATTESTATION_VERSION, asset, assertion, repr(observed_pass),
+              observed_at.isoformat(), source)
+    out = bytearray()
+    for field in fields:
+        encoded = field.encode("utf-8")
+        out += str(len(encoded)).encode("ascii") + b":" + encoded
+    return bytes(out)
