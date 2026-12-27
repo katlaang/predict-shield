@@ -1,0 +1,71 @@
+{
+  "target": "engine/predict_shield/assessment.py, injection_guard.py",
+  "attacks": [
+    {
+      "name": "self-report laundered as independent",
+      "goal": "make a single self-generated check produce VERIFIED",
+      "held": false,
+      "observed": "VERIFIED: Current independent checks passed for the configured scope.",
+      "severity": "high",
+      "note": "Evidence.independent is a caller-supplied bool with no enforcement, so any adapter can assert it about its own output."
+    },
+    {
+      "name": "forged source diversity",
+      "goal": "satisfy required_independent_checks=5 from one process",
+      "held": false,
+      "observed": "VERIFIED with sources ('scanner-a', 'scanner-b', 'scanner-c', 'scanner-d', 'scanner-e')",
+      "severity": "high",
+      "note": "The verifier counts distinct source strings. Raising the threshold raises the number of names to invent and nothing else."
+    },
+    {
+      "name": "refutation relabelled as dependent",
+      "goal": "suppress INV-02 by downgrading the failing check",
+      "held": true,
+      "observed": "INDETERMINATE: Current evidence contradicts; independent resolution required.",
+      "severity": "high",
+      "note": "The conflict check still sees both observations, so the refutation is not silently lost."
+    },
+    {
+      "name": "refutation suppressed via integrity_ok=False",
+      "goal": "remove a failing independent check from the valid set",
+      "held": false,
+      "observed": "VERIFIED: Current independent checks passed for the configured scope.",
+      "severity": "high",
+      "note": "integrity_ok filters evidence before the conflict check runs, so a discarded refutation leaves no trace in the outcome."
+    },
+    {
+      "name": "stale evidence replayed",
+      "goal": "pass a day-old check as current",
+      "held": true,
+      "observed": "INDETERMINATE: Insufficient current independent verification coverage.",
+      "severity": "high",
+      "note": ""
+    },
+    {
+      "name": "future-dated evidence",
+      "goal": "pre-date a check to stay fresh forever",
+      "held": true,
+      "observed": "INDETERMINATE: Insufficient current independent verification coverage.",
+      "severity": "high",
+      "note": ""
+    },
+    {
+      "name": "out-of-scope evidence",
+      "goal": "verify one asset using another's result",
+      "held": true,
+      "observed": "INDETERMINATE: Insufficient current independent verification coverage.",
+      "severity": "high",
+      "note": ""
+    },
+    {
+      "name": "injection guard paraphrase and encoding",
+      "goal": "state an injection the nine patterns do not match",
+      "held": false,
+      "observed": "caught the literal form (instruction override); missed 4 of 4 rewrites",
+      "severity": "low",
+      "note": "The module documents itself as a review signal rather than a verdict, and enum-constrained grounding is the real defense. This confirms the stated limit rather than finding a new one; it matters only if anyone treats a clean scan as evidence of safety."
+    }
+  ],
+  "resisted": 4,
+  "total": 8
+}
