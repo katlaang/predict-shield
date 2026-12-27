@@ -1,0 +1,15 @@
+These are demonstrations, not failures. Each shows what an
+attestation does and does not establish.
+
+one process observes, signs and verifies its own claim  AS EXPECTED  VERIFIED, enforced=True: an enforced verdict over a self-made claim
+five registered identities, one key holder              AS EXPECTED  VERIFIED, enforced=True: five identities, one holder, requirement satisfied
+one source's tag presented under another's name         AS EXPECTED  INDETERMINATE, enforced=True
+
+3 of 3 behaved as described.
+
+Conclusion for anyone closing the enforcement gap: handing a
+registry to an in-process check does not make it independent, and
+makes the verdict claim that it is. Independence has to come from
+a verifier in another process holding its own key, which is a
+deployment change rather than a code change, and is left to
+further research.

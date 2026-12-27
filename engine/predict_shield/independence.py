@@ -59,7 +59,34 @@ class RegisteredSource:
 
 
 class SourceRegistry:
-    """The set of sources permitted to claim independence, and their keys."""
+    """The set of sources permitted to claim independence, and their keys.
+
+    What a tag from this registry establishes is narrow: a holder of the key
+    for a named source produced it over those exact fields. It does not
+    establish that the holder observed anything, that the holder is separate
+    from whatever is being judged, or that two registered names are two
+    observers. One holder can mint a tag for every source whose key it has,
+    so a five-observer requirement is satisfied by one holder of five keys.
+
+    This matters most for the gap it invites someone to close the wrong way.
+    Several modules in this engine observe something and set independent to
+    true on the evidence without attesting it, and nothing in the pipeline
+    passes a registry, so these checks are reachable only by a caller that
+    opts in. Handing those modules a registry looks like the repair and is
+    not: the key would then sit in the process that made the observation, the
+    tag would be a signature over a claim that process made about itself, and
+    the verdict would report independence_enforced as true for a verdict with
+    no independence in it. That is worse than the honest gap, because it adds
+    a cryptographic signal that carries nothing.
+
+    Independence has to come from a verifier in another process holding its
+    own key, as the live composite campaign under engine/live_checks does,
+    where each probe is a separate process handed only its own key and
+    reaches a real service over a socket. Closing the gap in service is
+    therefore a deployment change rather than a code change, and is left to
+    further research. redteam/redteam_self_attestation.py demonstrates each
+    of these points against this code.
+    """
 
     def __init__(self, sources: list[RegisteredSource] | None = None) -> None:
         self._by_source: dict[str, RegisteredSource] = {}
