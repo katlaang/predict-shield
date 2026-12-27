@@ -1,0 +1,574 @@
+name: AI code review of AI-written C (experiment E)
+
+on:
+  pull_request:
+    paths:
+      - 'experiment-e/ai-code-review/**'
+      - '.github/workflows/ai-code-review.yml'
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: 'feasibility (excluded bucket 99 only)'
+        default: 'feasibility'
+
+permissions:
+  contents: read
+
+env:
+  FORMAI_COMMIT: 0056a748b8a087e533be94a3ad2b2135065b0102
+  FORMAI_7Z_SHA256: 3098694cee2f4eb37e19d4c2bb7f0c2a5e053c50169a9a4679b1c3b4f6dd03c4
+  ESBMC_ZIP_SHA256: 900bdd6935823acc283d6d21238f7ee8702cc4702fd2b287dcc64e1f3b73b5c0
+  SEMGREP_RULES_COMMIT: 42b26ef1bb1f6335270e25cc27133deb16edd416
+  SEMGREP_VERSION: '1.189.0'
+  FLAWFINDER_VERSION: '2.0.19'
+  REVIEW_MODEL: 'qwen2.5-coder:7b'
+  REVIEW_MODEL_DIGEST: dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed87571486f4364
+  OLLAMA_IMAGE: ollama/ollama@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
+  FEASIBILITY_SEED: 'feasibility-2026-12-13'
+  FEASIBILITY_RUN_ID: '49129615894'
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'numpy==2.3.4'
+      - working-directory: experiment-e/ai-code-review
+        run: python -m unittest test_study -v
+
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      stage: ${{ steps.s.outputs.stage }}
+      split: ${{ steps.s.outputs.split }}
+      label_run: ${{ steps.s.outputs.label_run }}
+      tools_run: ${{ steps.s.outputs.tools_run }}
+      calibrate_run: ${{ steps.s.outputs.calibrate_run }}
+      per_model: ${{ steps.s.outputs.per_model }}
+      seed: ${{ steps.s.outputs.seed }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        working-directory: experiment-e/ai-code-review
+        run: |
+          S="${{ github.event.inputs.stage }}"
+          [ -z "$S" ] && S="$(tr -d '[:space:]' < STAGE)"
+          echo "stage=$S" >> "$GITHUB_OUTPUT"; echo "stage: $S"
+          if [ -f RUNS.json ] && [ -f protocol.json ]; then
+            python3 - "$S" <<'PY' >> "$GITHUB_OUTPUT"
+          import json, sys
+          st = sys.argv[1]
+          split = "test" if st in ("label-test", "tools-test", "score") else "calibration"
+          runs = json.load(open("RUNS.json")); proto = json.load(open("protocol.json"))
+          print(f"split={split}")
+          print(f"label_run={runs.get('label_' + split, '')}")
+          print(f"tools_run={runs.get('tools_' + split, '')}")
+          print(f"calibrate_run={runs.get('calibrate', '')}")
+          print(f"per_model={proto['sample'][split]['per_model']}")
+          print(f"seed={proto['sample'][split]['seed']}")
+          PY
+          fi
+          cat "$GITHUB_OUTPUT"
+
+  feasibility:
+    if: needs.plan.outputs.stage == 'feasibility'
+    needs: [unit-tests, plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Tools
+        run: |
+          set -e
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cppcheck
+          pip install 'numpy==2.3.4' 'py7zr==1.0.0' "flawfinder==$FLAWFINDER_VERSION" "semgrep==$SEMGREP_VERSION"
+          git clone -q https://github.com/semgrep/semgrep-rules "$RUNNER_TEMP/semgrep-rules"
+          git -C "$RUNNER_TEMP/semgrep-rules" checkout -q "$SEMGREP_RULES_COMMIT"
+          curl -fsSL -o "$RUNNER_TEMP/esbmc.zip" https://github.com/esbmc/esbmc/releases/download/v7.5/ESBMC-Linux.zip
+          echo "$ESBMC_ZIP_SHA256  $RUNNER_TEMP/esbmc.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/esbmc.zip" -d "$RUNNER_TEMP/esbmc" && chmod +x "$RUNNER_TEMP/esbmc/bin/esbmc"
+      - name: Dataset (FormAI-v2 without clones, pinned commit)
+        run: |
+          set -e
+          git clone -q --filter=blob:none --no-checkout https://github.com/FormAI-Dataset/FormAI-dataset "$RUNNER_TEMP/formai"
+          git -C "$RUNNER_TEMP/formai" checkout -q "$FORMAI_COMMIT" -- FormAI-v2-DATASET_without_clones.7z
+          echo "$FORMAI_7Z_SHA256  $RUNNER_TEMP/formai/FormAI-v2-DATASET_without_clones.7z" | sha256sum -c -
+          sha256sum "$RUNNER_TEMP/formai/FormAI-v2-DATASET_without_clones.7z" > "$RUNNER_TEMP/formai.sha256"
+          python -I -c "import py7zr,sys; py7zr.SevenZipFile(sys.argv[1]).extractall(sys.argv[2])" "$RUNNER_TEMP/formai/FormAI-v2-DATASET_without_clones.7z" "$RUNNER_TEMP/data"
+          ls "$RUNNER_TEMP/data/DATASET-v2_without_clones" | wc -l
+      - name: Program list (excluded bucket only)
+        working-directory: experiment-e/ai-code-review
+        run: |
+          python make_names.py --src-dir "$RUNNER_TEMP/data/DATASET-v2_without_clones" --split feasibility \
+            --seed "$FEASIBILITY_SEED" --start 0 --per-model 30 --out "$RUNNER_TEMP/names.txt"
+          python -c "import sys; n=open(sys.argv[1]).read().split(); print(len(n)); s=int(sys.argv[2]); open(sys.argv[3],'w').write('\n'.join(n[s::10])+'\n')" \
+            "$RUNNER_TEMP/names.txt" "${{ matrix.shard }}" "$RUNNER_TEMP/shard.txt"
+          wc -l < "$RUNNER_TEMP/shard.txt"
+      - name: Oracle (ESBMC 7.5, runs A and B)
+        working-directory: experiment-e/ai-code-review
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          python oracle.py --esbmc "$RUNNER_TEMP/esbmc/bin/esbmc" --src-dir "$RUNNER_TEMP/data/DATASET-v2_without_clones" \
+            --names "$RUNNER_TEMP/shard.txt" --out "$RUNNER_TEMP/out/oracle-${{ matrix.shard }}.jsonl" --run-b all
+      - name: Static analysis
+        working-directory: experiment-e/ai-code-review
+        run: |
+          python static_tools.py --src-dir "$RUNNER_TEMP/data/DATASET-v2_without_clones" --names "$RUNNER_TEMP/shard.txt" \
+            --semgrep-rules "$RUNNER_TEMP/semgrep-rules/c/lang" --out "$RUNNER_TEMP/out/static-${{ matrix.shard }}.jsonl"
+      - name: Start Ollama (CPU only) and pull the review model
+        run: |
+          set -e
+          docker run --rm -d --name ollama -p 127.0.0.1:11434:11434 ollama/ollama:latest
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:11434/api/version >/dev/null && break; sleep 2; done
+          docker exec ollama ollama pull "$REVIEW_MODEL"
+          python - <<'PY'
+          import json, os, subprocess, urllib.request
+          tags = json.load(urllib.request.urlopen("http://127.0.0.1:11434/api/tags"))
+          ver = json.load(urllib.request.urlopen("http://127.0.0.1:11434/api/version"))
+          img = subprocess.run(["docker", "image", "inspect", "--format", "{{index .RepoDigests 0}}", "ollama/ollama:latest"],
+                               capture_output=True, text=True).stdout.strip()
+          m = [t for t in tags["models"] if t["name"] == os.environ["REVIEW_MODEL"]]
+          assert len(m) == 1
+          out = {"model": m[0]["name"], "model_digest": m[0]["digest"], "ollama_version": ver["version"], "ollama_image": img}
+          print(out)
+          json.dump(out, open(os.path.join(os.environ["RUNNER_TEMP"], "out", "reviewer-env-${{ matrix.shard }}.json"), "w"))
+          PY
+      - name: AI reviewer
+        working-directory: experiment-e/ai-code-review
+        run: |
+          python reviewer.py --src-dir "$RUNNER_TEMP/data/DATASET-v2_without_clones" --names "$RUNNER_TEMP/shard.txt" \
+            --model "$REVIEW_MODEL" --out "$RUNNER_TEMP/out/reviewer-${{ matrix.shard }}.jsonl"
+      - name: Versions
+        working-directory: experiment-e/ai-code-review
+        run: |
+          {
+            echo "formai: $(cat $RUNNER_TEMP/formai.sha256)"
+            echo "esbmc: $($RUNNER_TEMP/esbmc/bin/esbmc --version 2>&1 | head -1)"
+            echo "cppcheck: $(cppcheck --version)"
+            echo "flawfinder: $(flawfinder --version)"
+            echo "semgrep: $(semgrep --version) rules $SEMGREP_RULES_COMMIT"
+            echo "gcc: $(gcc --version | head -1)"
+            echo "clang: $(clang --version | head -1)"
+            echo "prompt_sha256: $(python -c 'import reviewer; print(reviewer.prompt_fingerprint())')"
+          } | tee "$RUNNER_TEMP/out/versions-${{ matrix.shard }}.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feasibility-${{ matrix.shard }}
+          path: ${{ runner.temp }}/out/
+
+  feasibility-report:
+    needs: [plan, feasibility]
+    if: always() && needs.plan.outputs.stage == 'feasibility'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'numpy==2.3.4'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: feasibility-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/all
+      - name: Describe (no hypotheses are tested on this bucket)
+        working-directory: experiment-e/ai-code-review
+        run: |
+          A="$RUNNER_TEMP/all"
+          O=$(ls $A/oracle-*.jsonl | paste -sd,); S=$(ls $A/static-*.jsonl | paste -sd,); R=$(ls $A/reviewer-*.jsonl | paste -sd,)
+          python evaluate.py describe --oracle "$O" --static "$S" --reviewer "$R" --out "$A/feasibility-report.json"
+          cat $A/versions-0.txt $A/reviewer-env-0.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feasibility-report
+          path: ${{ runner.temp }}/all/
+
+  feasibility-analysis:
+    needs: [unit-tests, plan]
+    if: needs.plan.outputs.stage == 'feasibility-analysis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'numpy==2.3.4'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: feasibility-[0-9]*
+          merge-multiple: true
+          path: ${{ runner.temp }}/all
+          run-id: ${{ env.FEASIBILITY_RUN_ID }}
+          github-token: ${{ github.token }}
+      - name: Details of the excluded bucket
+        working-directory: experiment-e/ai-code-review
+        run: |
+          A="$RUNNER_TEMP/all"; ls "$A" | head -50
+          python feasibility_analysis.py --dir "$A"
+          O=$(ls $A/oracle-*.jsonl | paste -sd,); S=$(ls $A/static-*.jsonl | paste -sd,); R=$(ls $A/reviewer-*.jsonl | paste -sd,)
+          python evaluate.py describe --oracle "$O" --static "$S" --reviewer "$R" --out "$A/describe.json"
+          cat $A/versions-0.txt $A/reviewer-env-*.json
+
+  feasibility-r2:
+    needs: [unit-tests, plan]
+    if: needs.plan.outputs.stage == 'feasibility-r2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'numpy==2.3.4' 'py7zr==1.0.0'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: feasibility-[0-9]*
+          merge-multiple: true
+          path: ${{ runner.temp }}/feas
+          run-id: ${{ env.FEASIBILITY_RUN_ID }}
+          github-token: ${{ github.token }}
+      - name: Dataset (FormAI-v2 without clones, pinned commit)
+        run: |
+          set -e
+          git clone -q --filter=blob:none --no-checkout https://github.com/FormAI-Dataset/FormAI-dataset "$RUNNER_TEMP/formai"
+          git -C "$RUNNER_TEMP/formai" checkout -q "$FORMAI_COMMIT" -- FormAI-v2-DATASET_without_clones.7z
+          echo "$FORMAI_7Z_SHA256  $RUNNER_TEMP/formai/FormAI-v2-DATASET_without_clones.7z" | sha256sum -c -
+          python -I -c "import py7zr,sys; py7zr.SevenZipFile(sys.argv[1]).extractall(sys.argv[2])" "$RUNNER_TEMP/formai/FormAI-v2-DATASET_without_clones.7z" "$RUNNER_TEMP/data"
+      - name: Labelled, eligible programs of the excluded bucket
+        working-directory: experiment-e/ai-code-review
+        run: |
+          python - "$RUNNER_TEMP/feas" "${{ matrix.shard }}" "$RUNNER_TEMP/shard.txt" <<'PY'
+          import glob, json, sys
+          from common import eligible
+          O = [json.loads(l) for f in sorted(glob.glob(sys.argv[1] + "/oracle-*.jsonl")) for l in open(f)]
+          names = sorted(o["name"] for o in O if o["label"] in ("FLAWED", "SAFE") and eligible(o))
+          print(len(names), "labelled eligible programs")
+          open(sys.argv[3], "w").write("\n".join(names[int(sys.argv[2])::8]) + "\n")
+          PY
+          wc -l < "$RUNNER_TEMP/shard.txt"
+      - name: Start pinned Ollama and verify the model digest
+        run: |
+          set -e
+          docker run --rm -d --name ollama -p 127.0.0.1:11434:11434 "$OLLAMA_IMAGE"
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:11434/api/version >/dev/null && break; sleep 2; done
+          docker exec ollama ollama pull "$REVIEW_MODEL"
+          python -c "import json,os,urllib.request; t=json.load(urllib.request.urlopen('http://127.0.0.1:11434/api/tags')); d=[m['digest'] for m in t['models'] if m['name']==os.environ['REVIEW_MODEL']]; print(d); assert d==[os.environ['REVIEW_MODEL_DIGEST']]"
+      - name: Reviewer R2
+        working-directory: experiment-e/ai-code-review
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          python reviewer.py --variant R2 --src-dir "$RUNNER_TEMP/data/DATASET-v2_without_clones" --names "$RUNNER_TEMP/shard.txt" \
+            --model "$REVIEW_MODEL" --out "$RUNNER_TEMP/out/reviewer-R2-${{ matrix.shard }}.jsonl"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feasibility-r2-${{ matrix.shard }}
+          path: ${{ runner.temp }}/out/
+
+  feasibility-r2-report:
+    needs: [plan, feasibility-r2]
+    if: always() && needs.plan.outputs.stage == 'feasibility-r2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'numpy==2.3.4'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: feasibility-[0-9]*
+          merge-multiple: true
+          path: ${{ runner.temp }}/all
+          run-id: ${{ env.FEASIBILITY_RUN_ID }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: feasibility-r2-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/all
+      - name: R1 and R2 on the excluded bucket (eligible, labelled programs)
+        working-directory: experiment-e/ai-code-review
+        run: |
+          A="$RUNNER_TEMP/all"
+          python feasibility_analysis.py --dir "$A" --reviewer-glob "reviewer-R2-*.jsonl"
+          O=$(ls $A/oracle-*.jsonl | paste -sd,); S=$(ls $A/static-*.jsonl | paste -sd,)
+          R1=$(ls $A/reviewer-[0-9]*.jsonl | paste -sd,); R2=$(ls $A/reviewer-R2-*.jsonl | paste -sd,)
+          echo "== R1"; python evaluate.py describe --oracle "$O" --static "$S" --reviewer "$R1" --out "$A/d1.json" | head -60
+          echo "== R2"; python evaluate.py describe --oracle "$O" --static "$S" --reviewer "$R2" --out "$A/d2.json" | head -60
+
+  # ---------------------------------------------------------------- registered stages
+  gate:
+    needs: plan
+    if: contains(fromJSON('["label-calibration","tools-calibration","calibrate","label-test","tools-test","score"]'), needs.plan.outputs.stage)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Registration lock (fails on any change to a locked file)
+        run: python3 experiment-e/ai-code-review/lock.py verify
+
+  label:
+    needs: [plan, gate, unit-tests]
+    if: needs.plan.outputs.stage == 'label-calibration' || needs.plan.outputs.stage == 'label-test'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: ESBMC and dataset
+        run: |
+          set -e
+          pip install 'py7zr==1.0.0'
+          curl -fsSL -o "$RUNNER_TEMP/esbmc.zip" https://github.com/esbmc/esbmc/releases/download/v7.5/ESBMC-Linux.zip
+          echo "$ESBMC_ZIP_SHA256  $RUNNER_TEMP/esbmc.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/esbmc.zip" -d "$RUNNER_TEMP/esbmc" && chmod +x "$RUNNER_TEMP/esbmc/bin/esbmc"
+          git clone -q --filter=blob:none --no-checkout https://github.com/FormAI-Dataset/FormAI-dataset "$RUNNER_TEMP/formai"
+          git -C "$RUNNER_TEMP/formai" checkout -q "$FORMAI_COMMIT" -- FormAI-v2-DATASET_without_clones.7z
+          echo "$FORMAI_7Z_SHA256  $RUNNER_TEMP/formai/FormAI-v2-DATASET_without_clones.7z" | sha256sum -c -
+          python -I -c "import py7zr,sys; py7zr.SevenZipFile(sys.argv[1]).extractall(sys.argv[2])" "$RUNNER_TEMP/formai/FormAI-v2-DATASET_without_clones.7z" "$RUNNER_TEMP/data"
+      - name: Program list and oracle shard
+        working-directory: experiment-e/ai-code-review
+        env:
+          SPLIT: ${{ needs.plan.outputs.split }}
+          PER_MODEL: ${{ needs.plan.outputs.per_model }}
+          SEED: ${{ needs.plan.outputs.seed }}
+        run: |
+          set -e
+          D="$RUNNER_TEMP/data/DATASET-v2_without_clones"
+          python make_names.py --src-dir "$D" --split "$SPLIT" --seed "$SEED" --start 0 --per-model "$PER_MODEL" --out "$RUNNER_TEMP/names.txt"
+          sha256sum "$RUNNER_TEMP/names.txt"
+          mkdir -p "$RUNNER_TEMP/out"
+          python oracle.py --esbmc "$RUNNER_TEMP/esbmc/bin/esbmc" --src-dir "$D" --names "$RUNNER_TEMP/names.txt" \
+            --shard ${{ matrix.shard }} --nshards 20 --out "$RUNNER_TEMP/out/oracle-${SPLIT}-${{ matrix.shard }}.jsonl" --run-b flawed-or-safe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: label-${{ needs.plan.outputs.split }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/out/
+
+  tools-static:
+    needs: [plan, gate, unit-tests]
+    if: needs.plan.outputs.stage == 'tools-calibration' || needs.plan.outputs.stage == 'tools-test'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: label-${{ needs.plan.outputs.split }}-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/oracle
+          run-id: ${{ needs.plan.outputs.label_run }}
+          github-token: ${{ github.token }}
+      - name: Tools and dataset
+        run: |
+          set -e
+          sudo apt-get update -qq && sudo apt-get install -y -qq cppcheck
+          pip install 'py7zr==1.0.0' "flawfinder==$FLAWFINDER_VERSION" "semgrep==$SEMGREP_VERSION"
+          git clone -q https://github.com/semgrep/semgrep-rules "$RUNNER_TEMP/semgrep-rules"
+          git -C "$RUNNER_TEMP/semgrep-rules" checkout -q "$SEMGREP_RULES_COMMIT"
+          git clone -q --filter=blob:none --no-checkout https://github.com/FormAI-Dataset/FormAI-dataset "$RUNNER_TEMP/formai"
+          git -C "$RUNNER_TEMP/formai" checkout -q "$FORMAI_COMMIT" -- FormAI-v2-DATASET_without_clones.7z
+          echo "$FORMAI_7Z_SHA256  $RUNNER_TEMP/formai/FormAI-v2-DATASET_without_clones.7z" | sha256sum -c -
+          python -I -c "import py7zr,sys; py7zr.SevenZipFile(sys.argv[1]).extractall(sys.argv[2])" "$RUNNER_TEMP/formai/FormAI-v2-DATASET_without_clones.7z" "$RUNNER_TEMP/data"
+      - name: Static analysis of the labelled, eligible programs
+        working-directory: experiment-e/ai-code-review
+        run: |
+          set -e
+          python scored_names.py --oracle-dir "$RUNNER_TEMP/oracle" --out "$RUNNER_TEMP/scored.txt"
+          mkdir -p "$RUNNER_TEMP/out"
+          python static_tools.py --src-dir "$RUNNER_TEMP/data/DATASET-v2_without_clones" --names "$RUNNER_TEMP/scored.txt" \
+            --semgrep-rules "$RUNNER_TEMP/semgrep-rules/c/lang" --out "$RUNNER_TEMP/out/static-${{ needs.plan.outputs.split }}.jsonl"
+          {
+            echo "cppcheck: $(cppcheck --version)"; echo "flawfinder: $(flawfinder --version)"
+            echo "semgrep: $(semgrep --version) rules $SEMGREP_RULES_COMMIT"
+            echo "gcc: $(gcc --version | head -1)"; echo "clang: $(clang --version | head -1)"
+          } | tee "$RUNNER_TEMP/out/versions-static.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: static-${{ needs.plan.outputs.split }}
+          path: ${{ runner.temp }}/out/
+
+  tools-review:
+    needs: [plan, gate, unit-tests]
+    if: needs.plan.outputs.stage == 'tools-calibration' || needs.plan.outputs.stage == 'tools-test'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: label-${{ needs.plan.outputs.split }}-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/oracle
+          run-id: ${{ needs.plan.outputs.label_run }}
+          github-token: ${{ github.token }}
+      - name: Dataset
+        run: |
+          set -e
+          pip install 'py7zr==1.0.0'
+          git clone -q --filter=blob:none --no-checkout https://github.com/FormAI-Dataset/FormAI-dataset "$RUNNER_TEMP/formai"
+          git -C "$RUNNER_TEMP/formai" checkout -q "$FORMAI_COMMIT" -- FormAI-v2-DATASET_without_clones.7z
+          echo "$FORMAI_7Z_SHA256  $RUNNER_TEMP/formai/FormAI-v2-DATASET_without_clones.7z" | sha256sum -c -
+          python -I -c "import py7zr,sys; py7zr.SevenZipFile(sys.argv[1]).extractall(sys.argv[2])" "$RUNNER_TEMP/formai/FormAI-v2-DATASET_without_clones.7z" "$RUNNER_TEMP/data"
+      - name: Start pinned Ollama and verify the model digest
+        run: |
+          set -e
+          docker run --rm -d --name ollama -p 127.0.0.1:11434:11434 "$OLLAMA_IMAGE"
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:11434/api/version >/dev/null && break; sleep 2; done
+          docker exec ollama ollama pull "$REVIEW_MODEL"
+          python -c "import json,os,urllib.request; t=json.load(urllib.request.urlopen('http://127.0.0.1:11434/api/tags')); d=[m['digest'] for m in t['models'] if m['name']==os.environ['REVIEW_MODEL']]; print(d); assert d==[os.environ['REVIEW_MODEL_DIGEST']]"
+      - name: Reviewer (calibration runs R1 and R2; test runs the selected variant only)
+        working-directory: experiment-e/ai-code-review
+        env:
+          SPLIT: ${{ needs.plan.outputs.split }}
+        run: |
+          set -e
+          python scored_names.py --oracle-dir "$RUNNER_TEMP/oracle" --out "$RUNNER_TEMP/scored.txt"
+          mkdir -p "$RUNNER_TEMP/out"
+          if [ "$SPLIT" = "calibration" ]; then VARIANTS="R1 R2"; else VARIANTS="$(python -c 'import json; print(json.load(open("selection.json"))["reviewer_variant"])')"; fi
+          for V in $VARIANTS; do
+            python reviewer.py --variant "$V" --src-dir "$RUNNER_TEMP/data/DATASET-v2_without_clones" --names "$RUNNER_TEMP/scored.txt" \
+              --model "$REVIEW_MODEL" --shard ${{ matrix.shard }} --nshards 20 --out "$RUNNER_TEMP/out/review-${SPLIT}-${V}-${{ matrix.shard }}.jsonl"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: review-${{ needs.plan.outputs.split }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/out/
+
+  calibrate:
+    needs: [plan, gate, unit-tests]
+    if: needs.plan.outputs.stage == 'calibrate'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'numpy==2.3.4'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: label-calibration-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/c
+          run-id: ${{ needs.plan.outputs.label_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*-calibration*'
+          merge-multiple: true
+          path: ${{ runner.temp }}/c
+          run-id: ${{ needs.plan.outputs.tools_run }}
+          github-token: ${{ github.token }}
+      - name: Choose the static baseline and the reviewer variant
+        working-directory: experiment-e/ai-code-review
+        run: |
+          C="$RUNNER_TEMP/c"
+          O=$(ls $C/oracle-calibration-*.jsonl | paste -sd,)
+          R1=$(ls $C/review-calibration-R1-*.jsonl | paste -sd,); R2=$(ls $C/review-calibration-R2-*.jsonl | paste -sd,)
+          python evaluate.py calibrate --oracle "$O" --static "$C/static-calibration.jsonl" --reviewer-r1 "$R1" --reviewer-r2 "$R2" --out "$C/selection.json"
+          python feasibility_analysis.py --dir "$C" --reviewer-glob "review-calibration-R1-*.jsonl" | head -c 3000 || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: calibration-selection
+          path: ${{ runner.temp }}/c/selection.json
+
+  score:
+    needs: [plan, gate, unit-tests]
+    if: needs.plan.outputs.stage == 'score'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'numpy==2.3.4'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: label-test-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/t
+          run-id: ${{ needs.plan.outputs.label_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*-test*'
+          merge-multiple: true
+          path: ${{ runner.temp }}/t
+          run-id: ${{ needs.plan.outputs.tools_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: calibration-selection
+          path: ${{ runner.temp }}/sel
+          run-id: ${{ needs.plan.outputs.calibrate_run }}
+          github-token: ${{ github.token }}
+      - name: Single scored test
+        working-directory: experiment-e/ai-code-review
+        run: |
+          set -e
+          T="$RUNNER_TEMP/t"; sha256sum selection.json "$RUNNER_TEMP/sel/selection.json"
+          python -c "import json,sys; a=json.load(open('selection.json')); b=json.load(open(sys.argv[1])); assert a==b, 'committed selection differs from the calibration run'" "$RUNNER_TEMP/sel/selection.json"
+          O=$(ls $T/oracle-test-*.jsonl | paste -sd,); R=$(ls $T/review-test-*.jsonl | paste -sd,)
+          python evaluate.py test --oracle "$O" --static "$T/static-test.jsonl" --reviewer "$R" --selection selection.json --out "$T/result.json"
+          python secondary.py --oracle "$O" --static "$T/static-test.jsonl" --reviewer "$R" --selection selection.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-result
+          path: ${{ runner.temp }}/t/result.json
