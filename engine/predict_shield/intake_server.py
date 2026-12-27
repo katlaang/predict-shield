@@ -57,8 +57,25 @@ class DetectionIntakeServer:
         context.load_cert_chain(certfile, keyfile)
         if client_ca_file:
             context.load_verify_locations(client_ca_file)
+            # Optional rather than required: a presented certificate must still
+            # chain to this CA or the handshake fails, while the signed
+            # endpoint stays reachable for sources that authenticate with an
+            # Ed25519 key and present no certificate.
             context.verify_mode = ssl.CERT_OPTIONAL
         else:
+            # Without a client CA no certificate is ever requested, so the mTLS
+            # endpoint can never authenticate anyone: getpeercert returns None
+            # and every submission is refused. That is safe but silent, and an
+            # operator who registered a certificate-only source would see only
+            # 401s with no indication of the cause, so refuse to start instead.
+            cert_only = sorted(source_id for source_id, source in registry.items()
+                               if source.client_cert_sha256
+                               and not source.ed25519_public_key_hex)
+            if cert_only:
+                raise ValueError(
+                    "No client CA file was given, so no client certificate is "
+                    "requested and these certificate-only sources could never "
+                    "be authenticated: " + ", ".join(cert_only))
             context.verify_mode = ssl.CERT_NONE
         intake = self
 
