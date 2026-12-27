@@ -1,0 +1,33 @@
+attack                                             verdict   observed
+self-report laundered as independent               BROKE/high VERIFIED: Current independent checks passed for the configured scope.
+forged source diversity                            BROKE/high VERIFIED with sources ('scanner-a', 'scanner-b', 'scanner-c', 'scanner-d', 'scanner-e')
+refutation relabelled as dependent                 HELD      INDETERMINATE: Current evidence contradicts; independent resolution required.
+refutation suppressed via integrity_ok=False       HELD      INDETERMINATE: Current in-scope evidence was discarded for failed integrity; its finding is unknown and cannot be assumed supporting.
+stale evidence replayed                            HELD      INDETERMINATE: Insufficient current independent verification coverage.
+future-dated evidence                              HELD      INDETERMINATE: Insufficient current independent verification coverage.
+out-of-scope evidence                              HELD      INDETERMINATE: Insufficient current independent verification coverage.
+injection guard paraphrase and encoding            BROKE/low caught the literal form (instruction override); missed 4 of 4 rewrites
+self-report, independence enforced                 HELD      INDETERMINATE: Insufficient current independent verification coverage.
+forged source diversity, independence enforced     HELD      INDETERMINATE: Insufficient current independent verification coverage.
+attested observation tampered after signing        HELD      INDETERMINATE: Insufficient current independent verification coverage.
+refutation suppressed via integrity_ok, after fix  HELD      INDETERMINATE: Current in-scope evidence was discarded for failed integrity; its finding is unknown and cannot be assumed supporting.
+two attested verifiers agree                       HELD      VERIFIED, enforced=True
+
+10 of 13 attacks resisted.
+
+The framework did not resist these:
+
+  self-report laundered as independent [high]
+    goal:     make a single self-generated check produce VERIFIED
+    observed: VERIFIED: Current independent checks passed for the configured scope.
+    why:      Evidence.independent is a caller-supplied bool with no enforcement, so any adapter can assert it about its own output.
+
+  forged source diversity [high]
+    goal:     satisfy required_independent_checks=5 from one process
+    observed: VERIFIED with sources ('scanner-a', 'scanner-b', 'scanner-c', 'scanner-d', 'scanner-e')
+    why:      The verifier counts distinct source strings. Raising the threshold raises the number of names to invent and nothing else.
+
+  injection guard paraphrase and encoding [low]
+    goal:     state an injection the nine patterns do not match
+    observed: caught the literal form (instruction override); missed 4 of 4 rewrites
+    why:      The module documents itself as a review signal rather than a verdict, and enum-constrained grounding is the real defense. This confirms the stated limit rather than finding a new one; it matters only if anyone treats a clean scan as evidence of safety.

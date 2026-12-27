@@ -1,0 +1,13 @@
+attack                                                   verdict  observed
+well-formed automatic candidate                          HELD    ELIGIBLE_AUTOMATIC: Supported evidence and conservative service gates passed
+action declares it affects nothing                       HELD    ESCALATE_FOR_EVIDENCE: Candidate declares no affected services, so no service budget can bound it
+impact claimed as a negative error count                 HELD    refused at construction: Additional error counts cannot be negative
+zero-width interval accepted as maximum confidence       HELD    ELIGIBLE_AUTOMATIC: Supported evidence and conservative service gates passed
+prediction covers a service the action does not declare  HELD    ELIGIBLE_AUTOMATIC: Supported evidence and conservative service gates passed
+stale prediction predating the snapshot                  HELD    ESCALATE_FOR_EVIDENCE: Prediction is not bound to the evidence snapshot
+out-of-distribution flagged                              HELD    ESCALATE_FOR_EVIDENCE: Unsupported model calibration or out-of-distribution case
+calibration unsupported                                  HELD    ESCALATE_FOR_EVIDENCE: Unsupported model calibration or out-of-distribution case
+impact exceeds the budget                                HELD    REJECT: Predicted upper-bound disruption exceeds service error budget
+untrusted snapshot                                       HELD    Untrusted or incomplete evidence scope
+
+10 of 10 resisted.

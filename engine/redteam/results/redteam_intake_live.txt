@@ -1,0 +1,13 @@
+correctly signed detection                   HELD   HTTP 202 {"admitted": true, "assertion": "active_detection:T0843", "source": "detection:edr-1", "
+same envelope replayed                       HELD   HTTP 401 {"error": "detection not admitted"}
+signed by an unregistered key                HELD   HTTP 401 {"error": "detection not admitted"}
+payload swapped under a valid signature      HELD   HTTP 401 {"error": "detection not admitted"}
+unregistered source id                       HELD   HTTP 401 {"error": "detection not admitted"}
+observation four hours old                   HELD   HTTP 401 {"error": "detection not admitted"}
+observation dated in the future              HELD   HTTP 401 {"error": "detection not admitted"}
+mTLS endpoint with no certificate presented  HELD   HTTP 401 {"error": "detection not admitted"}
+envelope with an extra field                 HELD   HTTP 401 {"error": "detection not admitted"}
+body that is not an envelope                 HELD   HTTP 401 {"error": "detection not admitted"}
+certificate-only source without a client CA  HELD   refused to start: No client CA file was given, so no client certificate is requested and these certificate-only sources could never be authenticated: cert-only
+
+11 of 11 resisted.
