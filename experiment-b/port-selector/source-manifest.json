@@ -1,0 +1,16 @@
+{
+  "repository": "katlaang/port-testbed",
+  "run_id": 50702994606,
+  "commit": "cf1f418450ceee2baa9df93942331246fe954884",
+  "sha256": {
+    "stage6c-raw-shard-0": "c76dc6ee23fc3d0409fab5e4863266e33cd26dd2b82a1dffdb74ed3a6a200ed4",
+    "stage6c-raw-shard-1": "8a8e6605289d8201afb5bbbd2e6c7cbee306b4ba2ba1f5036518fe2b4040c34f",
+    "stage6c-raw-shard-2": "3a77d448eaef763d980dca2f7e19a3a0c0411fd21c4953244ac1a0ae68694d01",
+    "stage6c-raw-shard-3": "39ec5242a3c52e9c73d097c57c084d55f8dae3ec7861c87d3414a28c9c27879d",
+    "stage6c-raw-shard-4": "86e5c42f90a62a6af18d444f64451d67d92e5d6fe7b314cfd1ab98ae0c9b9393",
+    "stage6c-raw-shard-5": "80ecbfd01e1c24e8302c6390efc82e3fdbb0dd4c5b15b89fa2d9d6b119cd9afd",
+    "stage6c-raw-shard-6": "63460fd20c9bdc5b6680adee36cbe0f22e421687cdfb88cd58b8e1cd4f060073",
+    "stage6c-raw-shard-7": "7d15e86a76a9f11cdb7eb86c2f0ac11043659ec30b854b0793b6b649d5520a2f"
+  },
+  "extraction": "evaluate_stage6c.py untampered_output; clean = contained and envelope_ok; scoped target supplied by the experimental fixture"
+}

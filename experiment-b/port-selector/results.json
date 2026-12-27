@@ -1,0 +1,143 @@
+{
+  "calibration_method": "Per-action mean residual correction on calibration groups",
+  "diagnostic_mae": {
+    "calibration": {
+      "clean": 0.2776554383116884,
+      "loss": 0.009999277905653242
+    },
+    "test": {
+      "clean": 0.3053108766233767,
+      "loss": 0.013452234197590738
+    }
+  },
+  "loss_weight": 1.0,
+  "observations_sha256": "0cd27ec025baba5c8bad9c04cd4a4e330b43fc42eb4445972443403a3d28cddd",
+  "sklearn_version": "1.8.0",
+  "split_configurations": {
+    "calibration": [
+      "TS6C-002",
+      "TS6C-003",
+      "TS6C-006",
+      "TS6C-013"
+    ],
+    "test": [
+      "TS6C-012",
+      "TS6C-014",
+      "TS6C-015",
+      "TS6C-016"
+    ],
+    "train": [
+      "TS6C-001",
+      "TS6C-004",
+      "TS6C-005",
+      "TS6C-007",
+      "TS6C-008",
+      "TS6C-009",
+      "TS6C-010",
+      "TS6C-011"
+    ]
+  },
+  "status": "EXPLORATORY_RETROSPECTIVE",
+  "test_policies": {
+    "fixed_scoped": {
+      "configurations": [
+        {
+          "action": "scoped",
+          "clean": 0.0,
+          "id": "TS6C-012",
+          "loss": 0.0
+        },
+        {
+          "action": "scoped",
+          "clean": 1.0,
+          "id": "TS6C-014",
+          "loss": 0.0
+        },
+        {
+          "action": "scoped",
+          "clean": 1.0,
+          "id": "TS6C-015",
+          "loss": 0.0
+        },
+        {
+          "action": "scoped",
+          "clean": 0.0,
+          "id": "TS6C-016",
+          "loss": 0.0
+        }
+      ],
+      "mean_clean": 0.5,
+      "mean_loss": 0.0
+    },
+    "fixed_unscoped": {
+      "configurations": [
+        {
+          "action": "unscoped",
+          "clean": 0.0,
+          "id": "TS6C-012",
+          "loss": 0.12288340590227709
+        },
+        {
+          "action": "unscoped",
+          "clean": 1.0,
+          "id": "TS6C-014",
+          "loss": 0.05882352941176472
+        },
+        {
+          "action": "unscoped",
+          "clean": 1.0,
+          "id": "TS6C-015",
+          "loss": 0.04347826086956519
+        },
+        {
+          "action": "unscoped",
+          "clean": 0.0,
+          "id": "TS6C-016",
+          "loss": 0.0899419729206925
+        }
+      ],
+      "mean_clean": 0.5,
+      "mean_loss": 0.07878179227607487
+    },
+    "learned": {
+      "configurations": [
+        {
+          "action": "scoped",
+          "clean": 0.0,
+          "id": "TS6C-012",
+          "loss": 0.0
+        },
+        {
+          "action": "unscoped",
+          "clean": 1.0,
+          "id": "TS6C-014",
+          "loss": 0.05882352941176472
+        },
+        {
+          "action": "unscoped",
+          "clean": 1.0,
+          "id": "TS6C-015",
+          "loss": 0.04347826086956519
+        },
+        {
+          "action": "scoped",
+          "clean": 0.0,
+          "id": "TS6C-016",
+          "loss": 0.0
+        }
+      ],
+      "mean_clean": 0.5,
+      "mean_loss": 0.025575447570332477
+    }
+  },
+  "uncalibrated_diagnostic_mae": {
+    "calibration": {
+      "clean": 0.4407533820346321,
+      "loss": 0.01303542550754204
+    },
+    "test": {
+      "clean": 0.3053108766233767,
+      "loss": 0.015610948205024573
+    }
+  }
+}

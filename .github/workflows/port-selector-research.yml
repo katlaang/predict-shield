@@ -1,0 +1,20 @@
+name: Port selector research
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'experiment-b/port-selector/**'
+      - '.github/workflows/port-selector-research.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r experiment-b/port-selector/requirements.txt
+      - run: python -m unittest discover -s experiment-b/port-selector -p 'test_*.py'
+      - run: python experiment-b/port-selector/selector.py --out "$RUNNER_TEMP/port-selector-results.json"

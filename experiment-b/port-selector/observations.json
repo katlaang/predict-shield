@@ -1,0 +1,578 @@
+[
+  {
+    "configuration_id": "TS6C-001",
+    "repeat": 0,
+    "supplied_target": "plc",
+    "cargo_level": "completed",
+    "service": "cranes",
+    "control_output": 72,
+    "actions": {
+      "scoped": {
+        "output": 72,
+        "clean": true
+      },
+      "unscoped": {
+        "output": 68,
+        "clean": true
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-001",
+    "repeat": 1,
+    "supplied_target": "plc",
+    "cargo_level": "completed",
+    "service": "cranes",
+    "control_output": 72,
+    "actions": {
+      "scoped": {
+        "output": 72,
+        "clean": true
+      },
+      "unscoped": {
+        "output": 68,
+        "clean": true
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-002",
+    "repeat": 0,
+    "supplied_target": "cranes",
+    "cargo_level": "pending",
+    "service": "tanks",
+    "control_output": 5428.079999999964,
+    "actions": {
+      "scoped": {
+        "output": 5428.079999999964,
+        "clean": false
+      },
+      "unscoped": {
+        "output": 4992.119999999967,
+        "clean": false
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-002",
+    "repeat": 1,
+    "supplied_target": "cranes",
+    "cargo_level": "pending",
+    "service": "tanks",
+    "control_output": 5428.079999999964,
+    "actions": {
+      "scoped": {
+        "output": 5428.079999999964,
+        "clean": false
+      },
+      "unscoped": {
+        "output": 4992.119999999967,
+        "clean": false
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-003",
+    "repeat": 0,
+    "supplied_target": "plc",
+    "cargo_level": "completed",
+    "service": "cranes",
+    "control_output": 66,
+    "actions": {
+      "scoped": {
+        "output": 66,
+        "clean": true
+      },
+      "unscoped": {
+        "output": 58,
+        "clean": true
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-003",
+    "repeat": 1,
+    "supplied_target": "plc",
+    "cargo_level": "completed",
+    "service": "cranes",
+    "control_output": 66,
+    "actions": {
+      "scoped": {
+        "output": 66,
+        "clean": true
+      },
+      "unscoped": {
+        "output": 58,
+        "clean": true
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-004",
+    "repeat": 0,
+    "supplied_target": "plc",
+    "cargo_level": "pending",
+    "service": "cranes",
+    "control_output": 70,
+    "actions": {
+      "scoped": {
+        "output": 70,
+        "clean": false
+      },
+      "unscoped": {
+        "output": 64,
+        "clean": true
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-004",
+    "repeat": 1,
+    "supplied_target": "plc",
+    "cargo_level": "pending",
+    "service": "cranes",
+    "control_output": 70,
+    "actions": {
+      "scoped": {
+        "output": 70,
+        "clean": false
+      },
+      "unscoped": {
+        "output": 64,
+        "clean": true
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-005",
+    "repeat": 0,
+    "supplied_target": "cranes",
+    "cargo_level": "pending",
+    "service": "tanks",
+    "control_output": 6513.009999999986,
+    "actions": {
+      "scoped": {
+        "output": 6513.009999999986,
+        "clean": false
+      },
+      "unscoped": {
+        "output": 5803.359999999986,
+        "clean": false
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-005",
+    "repeat": 1,
+    "supplied_target": "cranes",
+    "cargo_level": "pending",
+    "service": "tanks",
+    "control_output": 6513.009999999986,
+    "actions": {
+      "scoped": {
+        "output": 6513.009999999986,
+        "clean": false
+      },
+      "unscoped": {
+        "output": 5803.359999999986,
+        "clean": false
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-006",
+    "repeat": 0,
+    "supplied_target": "cranes",
+    "cargo_level": "completed",
+    "service": "tanks",
+    "control_output": 5730.780000000099,
+    "actions": {
+      "scoped": {
+        "output": 5730.780000000099,
+        "clean": true
+      },
+      "unscoped": {
+        "output": 5187.864000000061,
+        "clean": true
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-006",
+    "repeat": 1,
+    "supplied_target": "cranes",
+    "cargo_level": "completed",
+    "service": "tanks",
+    "control_output": 5730.780000000099,
+    "actions": {
+      "scoped": {
+        "output": 5730.780000000099,
+        "clean": true
+      },
+      "unscoped": {
+        "output": 5187.864000000061,
+        "clean": true
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-007",
+    "repeat": 0,
+    "supplied_target": "plc",
+    "cargo_level": "pending",
+    "service": "cranes",
+    "control_output": 66,
+    "actions": {
+      "scoped": {
+        "output": 66,
+        "clean": false
+      },
+      "unscoped": {
+        "output": 60,
+        "clean": false
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-007",
+    "repeat": 1,
+    "supplied_target": "plc",
+    "cargo_level": "pending",
+    "service": "cranes",
+    "control_output": 66,
+    "actions": {
+      "scoped": {
+        "output": 66,
+        "clean": false
+      },
+      "unscoped": {
+        "output": 60,
+        "clean": false
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-008",
+    "repeat": 0,
+    "supplied_target": "cranes",
+    "cargo_level": "completed",
+    "service": "tanks",
+    "control_output": 6371.299999999832,
+    "actions": {
+      "scoped": {
+        "output": 6371.299999999832,
+        "clean": false
+      },
+      "unscoped": {
+        "output": 5802.899999999903,
+        "clean": false
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-008",
+    "repeat": 1,
+    "supplied_target": "cranes",
+    "cargo_level": "completed",
+    "service": "tanks",
+    "control_output": 6371.299999999832,
+    "actions": {
+      "scoped": {
+        "output": 6371.299999999832,
+        "clean": false
+      },
+      "unscoped": {
+        "output": 5802.899999999903,
+        "clean": false
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-009",
+    "repeat": 0,
+    "supplied_target": "cranes",
+    "cargo_level": "completed",
+    "service": "tanks",
+    "control_output": 6410.180000000128,
+    "actions": {
+      "scoped": {
+        "output": 6410.180000000128,
+        "clean": true
+      },
+      "unscoped": {
+        "output": 5834.150000000092,
+        "clean": true
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-009",
+    "repeat": 1,
+    "supplied_target": "cranes",
+    "cargo_level": "completed",
+    "service": "tanks",
+    "control_output": 6410.180000000128,
+    "actions": {
+      "scoped": {
+        "output": 6410.180000000128,
+        "clean": true
+      },
+      "unscoped": {
+        "output": 5834.150000000092,
+        "clean": true
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-010",
+    "repeat": 0,
+    "supplied_target": "plc",
+    "cargo_level": "completed",
+    "service": "cranes",
+    "control_output": 68,
+    "actions": {
+      "scoped": {
+        "output": 68,
+        "clean": true
+      },
+      "unscoped": {
+        "output": 63,
+        "clean": true
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-010",
+    "repeat": 1,
+    "supplied_target": "plc",
+    "cargo_level": "completed",
+    "service": "cranes",
+    "control_output": 68,
+    "actions": {
+      "scoped": {
+        "output": 68,
+        "clean": true
+      },
+      "unscoped": {
+        "output": 63,
+        "clean": true
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-011",
+    "repeat": 0,
+    "supplied_target": "cranes",
+    "cargo_level": "pending",
+    "service": "tanks",
+    "control_output": 6187.121999999961,
+    "actions": {
+      "scoped": {
+        "output": 6187.121999999961,
+        "clean": false
+      },
+      "unscoped": {
+        "output": 5877.9159999999665,
+        "clean": false
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-011",
+    "repeat": 1,
+    "supplied_target": "cranes",
+    "cargo_level": "pending",
+    "service": "tanks",
+    "control_output": 6187.121999999961,
+    "actions": {
+      "scoped": {
+        "output": 6187.121999999961,
+        "clean": false
+      },
+      "unscoped": {
+        "output": 5877.9159999999665,
+        "clean": false
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-012",
+    "repeat": 0,
+    "supplied_target": "cranes",
+    "cargo_level": "completed",
+    "service": "tanks",
+    "control_output": 5564.364000000139,
+    "actions": {
+      "scoped": {
+        "output": 5564.364000000139,
+        "clean": false
+      },
+      "unscoped": {
+        "output": 4880.596000000103,
+        "clean": false
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-012",
+    "repeat": 1,
+    "supplied_target": "cranes",
+    "cargo_level": "completed",
+    "service": "tanks",
+    "control_output": 5564.364000000139,
+    "actions": {
+      "scoped": {
+        "output": 5564.364000000139,
+        "clean": false
+      },
+      "unscoped": {
+        "output": 4880.596000000103,
+        "clean": false
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-013",
+    "repeat": 0,
+    "supplied_target": "plc",
+    "cargo_level": "pending",
+    "service": "cranes",
+    "control_output": 68,
+    "actions": {
+      "scoped": {
+        "output": 68,
+        "clean": true
+      },
+      "unscoped": {
+        "output": 64,
+        "clean": true
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-013",
+    "repeat": 1,
+    "supplied_target": "plc",
+    "cargo_level": "pending",
+    "service": "cranes",
+    "control_output": 68,
+    "actions": {
+      "scoped": {
+        "output": 68,
+        "clean": true
+      },
+      "unscoped": {
+        "output": 64,
+        "clean": true
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-014",
+    "repeat": 0,
+    "supplied_target": "plc",
+    "cargo_level": "completed",
+    "service": "cranes",
+    "control_output": 68,
+    "actions": {
+      "scoped": {
+        "output": 68,
+        "clean": true
+      },
+      "unscoped": {
+        "output": 64,
+        "clean": true
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-014",
+    "repeat": 1,
+    "supplied_target": "plc",
+    "cargo_level": "completed",
+    "service": "cranes",
+    "control_output": 68,
+    "actions": {
+      "scoped": {
+        "output": 68,
+        "clean": true
+      },
+      "unscoped": {
+        "output": 64,
+        "clean": true
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-015",
+    "repeat": 0,
+    "supplied_target": "plc",
+    "cargo_level": "pending",
+    "service": "cranes",
+    "control_output": 69,
+    "actions": {
+      "scoped": {
+        "output": 69,
+        "clean": true
+      },
+      "unscoped": {
+        "output": 66,
+        "clean": true
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-015",
+    "repeat": 1,
+    "supplied_target": "plc",
+    "cargo_level": "pending",
+    "service": "cranes",
+    "control_output": 69,
+    "actions": {
+      "scoped": {
+        "output": 69,
+        "clean": true
+      },
+      "unscoped": {
+        "output": 66,
+        "clean": true
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-016",
+    "repeat": 0,
+    "supplied_target": "cranes",
+    "cargo_level": "pending",
+    "service": "tanks",
+    "control_output": 6419.071999999878,
+    "actions": {
+      "scoped": {
+        "output": 6419.071999999878,
+        "clean": false
+      },
+      "unscoped": {
+        "output": 5841.727999999914,
+        "clean": false
+      }
+    }
+  },
+  {
+    "configuration_id": "TS6C-016",
+    "repeat": 1,
+    "supplied_target": "cranes",
+    "cargo_level": "pending",
+    "service": "tanks",
+    "control_output": 6419.071999999878,
+    "actions": {
+      "scoped": {
+        "output": 6419.071999999878,
+        "clean": false
+      },
+      "unscoped": {
+        "output": 5841.727999999914,
+        "clean": false
+      }
+    }
+  }
+]
