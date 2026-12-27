@@ -1,0 +1,31 @@
+name: DARPA external process ranking
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'experiment-b/darpa-external/**'
+      - '.github/workflows/darpa-external.yml'
+permissions:
+  contents: read
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install evaluation dependencies
+        run: python -m pip install -r experiment-b/darpa-external/requirements.txt
+      - name: Test evaluation code
+        run: python -m unittest discover -s experiment-b/darpa-external -p 'test_*.py'
+      - name: Fetch and verify public data
+        run: python experiment-b/darpa-external/fetch_data.py --data "$RUNNER_TEMP/darpa-data"
+      - name: Score both external datasets
+        run: |
+          python experiment-b/darpa-external/evaluate.py --data "$RUNNER_TEMP/darpa-data" --temp "$RUNNER_TEMP/duck-temp" --output "$RUNNER_TEMP/results.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: darpa-external-results
+          path: ${{ runner.temp }}/results.json

@@ -1,0 +1,26 @@
+{
+  "THEIA_E3_event_table.parquet": {
+    "sha256": "08c006812b25b56c0e1f1e3fbceac144027fcee43f1adc81cd92491497f570e1",
+    "member": "DARPA/THEIA_E3/event_table.parquet"
+  },
+  "THEIA_E3_process_node_table.parquet": {
+    "sha256": "69a057f2fce1da35d4f8c22e4ee8b73ce2fd5c14a02689bc123c67d29a08543b",
+    "member": "DARPA/THEIA_E3/process_node_table.parquet"
+  },
+  "theia_labels.csv": {
+    "sha256": "dff2450d5bf2a68bf943a69ed687bc396b5f9a4eecd056669bd1abf4637419f9",
+    "label_file": "theia_labels.csv"
+  },
+  "CADETS_E3_event_table.parquet": {
+    "sha256": "e439e4925e70b786fc4fe5de0c030faf855b8637fa8a8125cc5c33460f6f3c47",
+    "member": "DARPA/CADETS_E3/event_table.parquet"
+  },
+  "CADETS_E3_process_node_table.parquet": {
+    "sha256": "db4f39b1848b41161efc354d54b62398d76f9bdd7bf70d865714c2cb451fec88",
+    "member": "DARPA/CADETS_E3/process_node_table.parquet"
+  },
+  "cadets_labels.csv": {
+    "sha256": "a417a70642669a2e7c1d6abb5f5c61e16c16f8261f46137336ac669b670f3687",
+    "label_file": "cadets_labels.csv"
+  }
+}

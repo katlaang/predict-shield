@@ -1,0 +1,96 @@
+[
+  {
+    "dataset": "THEIA",
+    "input_sha256": {
+      "THEIA_E3_event_table.parquet": "08c006812b25b56c0e1f1e3fbceac144027fcee43f1adc81cd92491497f570e1",
+      "THEIA_E3_process_node_table.parquet": "69a057f2fce1da35d4f8c22e4ee8b73ce2fd5c14a02689bc123c67d29a08543b",
+      "theia_labels.csv": "dff2450d5bf2a68bf943a69ed687bc396b5f9a4eecd056669bd1abf4637419f9"
+    },
+    "event_rows": 44408090,
+    "first_timestamp_ns": 1522764134000380070,
+    "last_timestamp_ns": 1523653470865469444,
+    "test_start_ns": 1522987200000000000,
+    "window_seconds": 3600,
+    "budget_per_hour": 10,
+    "training_windows_used": 36223,
+    "test_process_windows": 70888,
+    "published_labeled_processes": 125,
+    "labeled_processes_in_test_candidates": 115,
+    "results": {
+      "rule": {
+        "reviewed_windows": 887,
+        "labeled_processes_hit": 4,
+        "labeled_process_coverage": 0.034782608695652174,
+        "reviewed_windows_on_labeled_processes": 4,
+        "unlabeled_reviewed_windows": 883
+      },
+      "local_iforest": {
+        "reviewed_windows": 887,
+        "labeled_processes_hit": 4,
+        "labeled_process_coverage": 0.034782608695652174,
+        "reviewed_windows_on_labeled_processes": 4,
+        "unlabeled_reviewed_windows": 883
+      },
+      "graph_iforest": {
+        "reviewed_windows": 887,
+        "labeled_processes_hit": 1,
+        "labeled_process_coverage": 0.008695652173913044,
+        "reviewed_windows_on_labeled_processes": 1,
+        "unlabeled_reviewed_windows": 886
+      }
+    },
+    "versions": {
+      "python": "3.12.16",
+      "duckdb": "2.0.1",
+      "numpy": "2.3.5",
+      "scikit_learn": "1.8.0"
+    }
+  },
+  {
+    "dataset": "CADETS",
+    "input_sha256": {
+      "CADETS_E3_event_table.parquet": "e439e4925e70b786fc4fe5de0c030faf855b8637fa8a8125cc5c33460f6f3c47",
+      "CADETS_E3_process_node_table.parquet": "db4f39b1848b41161efc354d54b62398d76f9bdd7bf70d865714c2cb451fec88",
+      "cadets_labels.csv": "a417a70642669a2e7c1d6abb5f5c61e16c16f8261f46137336ac669b670f3687"
+    },
+    "event_rows": 36485145,
+    "first_timestamp_ns": 1522706861813350340,
+    "last_timestamp_ns": 1523655358953968696,
+    "test_start_ns": 1522944000000000000,
+    "window_seconds": 3600,
+    "budget_per_hour": 10,
+    "training_windows_used": 53644,
+    "test_process_windows": 174897,
+    "published_labeled_processes": 1428,
+    "labeled_processes_in_test_candidates": 1428,
+    "results": {
+      "rule": {
+        "reviewed_windows": 1970,
+        "labeled_processes_hit": 142,
+        "labeled_process_coverage": 0.09943977591036414,
+        "reviewed_windows_on_labeled_processes": 272,
+        "unlabeled_reviewed_windows": 1698
+      },
+      "local_iforest": {
+        "reviewed_windows": 1970,
+        "labeled_processes_hit": 150,
+        "labeled_process_coverage": 0.10504201680672269,
+        "reviewed_windows_on_labeled_processes": 276,
+        "unlabeled_reviewed_windows": 1694
+      },
+      "graph_iforest": {
+        "reviewed_windows": 1970,
+        "labeled_processes_hit": 59,
+        "labeled_process_coverage": 0.04131652661064426,
+        "reviewed_windows_on_labeled_processes": 208,
+        "unlabeled_reviewed_windows": 1762
+      }
+    },
+    "versions": {
+      "python": "3.12.16",
+      "duckdb": "2.0.1",
+      "numpy": "2.3.5",
+      "scikit_learn": "1.8.0"
+    }
+  }
+]
