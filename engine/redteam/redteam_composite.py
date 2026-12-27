@@ -124,6 +124,32 @@ def run() -> list[Attack]:
            "accept bool-only independence while enforcement is active",
            v.accepted, f"accepted={v.accepted}")
 
+    # A composite built on unenforced assessments must say so, otherwise a
+    # consumer cannot tell a proved acceptance from an asserted one.
+    v = evaluate(HONEST_SCOPE, honest_evidence(), now=NOW)
+    out.append(Attack(
+        "acceptance from unenforced assessments",
+        "report accepted=True without disclosing that independence was asserted",
+        v.accepted and not v.independence_enforced,
+        f"accepted={v.accepted}, independence_enforced={v.independence_enforced}"))
+
+    reg = SourceRegistry([RegisteredSource(f"prober-{i}", f"verifier-{i}", b"k" * 16)
+                          for i in range(4)])
+    attested = []
+    for i, (asset, assertion) in enumerate(HONEST_SCOPE.values()):
+        at = NOW - timedelta(seconds=60)
+        tag = reg.attest(f"prober-{i}", asset=asset, assertion=assertion,
+                         observed_pass=True, observed_at=at)
+        attested.append(Evidence(asset=asset, assertion=assertion, observed_pass=True,
+                                 observed_at=at, source=f"prober-{i}",
+                                 independent=True, independence_attestation=tag))
+    v = evaluate(HONEST_SCOPE, attested, registry=reg, now=NOW)
+    out.append(Attack(
+        "attested evidence through the composite",
+        "confirm enforcement propagates to every assertion and still accepts",
+        v.accepted and v.independence_enforced,
+        f"accepted={v.accepted}, independence_enforced={v.independence_enforced}"))
+
     return out
 
 

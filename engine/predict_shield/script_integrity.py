@@ -93,7 +93,7 @@ from html.parser import HTMLParser
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
-from .assessment import Evidence, Outcome, assess
+from .assessment import Evidence, Outcome, all_independence_enforced, assess
 
 SOURCE_PREFIX = "script-integrity:"
 
@@ -608,6 +608,10 @@ def confirm_controlled_sink_log(
 class ScriptIntegrityVerdict(object):
     accepted: bool
     assessments: dict
+    # True only when every underlying assessment proved independence rather
+    # than accepting a caller's boolean. An acceptance with this False rests on
+    # whatever the evidence adapters chose to assert about themselves.
+    independence_enforced: bool = False
 
     @property
     def blocking_reasons(self) -> tuple[str, ...]:
@@ -630,5 +634,8 @@ def evaluate(scope: dict, evidence: list, **assess_kwargs) -> ScriptIntegrityVer
         name: assess(*scope[name], evidence, **assess_kwargs)
         for name in REQUIRED_ASSERTIONS
     }
-    accepted = all(a.outcome is Outcome.VERIFIED for a in assessments.values())
-    return ScriptIntegrityVerdict(accepted, assessments)
+    enforced = all_independence_enforced(assessments)
+    accepted = all(a.outcome is Outcome.VERIFIED
+                   for a in assessments.values())
+    return ScriptIntegrityVerdict(accepted, assessments,
+                                  independence_enforced=enforced)

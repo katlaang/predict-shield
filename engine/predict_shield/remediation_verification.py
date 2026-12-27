@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .assessment import Assessment, Evidence, Outcome, assess
+from .assessment import Assessment, Evidence, Outcome, all_independence_enforced, assess
 
 # Every remediation this module evaluates must clear all four of these
 # assertions. Adding a fifth required check later means adding its name
@@ -52,6 +52,10 @@ class RemediationVerdict:
     # as this says it is.
     scope: dict[str, tuple[str, str]] | None = None
     assess_parameters: dict | None = None
+    # True only when every underlying assessment proved independence rather
+    # than accepting a caller's boolean. An acceptance with this False rests on
+    # whatever the evidence adapters chose to assert about themselves.
+    independence_enforced: bool = False
 
     @property
     def blocking_reasons(self) -> tuple[str, ...]:
@@ -102,7 +106,10 @@ def evaluate(scope: dict[str, tuple[str, str]], evidence: list[Evidence],
         name: assess(*scope[name], evidence, **assess_kwargs)
         for name in REQUIRED_ASSERTIONS
     }
-    accepted = all(a.outcome is Outcome.VERIFIED for a in assessments.values())
+    enforced = all_independence_enforced(assessments)
+    accepted = all(a.outcome is Outcome.VERIFIED
+                   for a in assessments.values())
     parameters = {k: (repr(v) if k == "registry" else v)
                   for k, v in assess_kwargs.items()}
-    return RemediationVerdict(accepted, assessments, dict(scope), parameters)
+    return RemediationVerdict(accepted, assessments, dict(scope), parameters,
+                              independence_enforced=enforced)

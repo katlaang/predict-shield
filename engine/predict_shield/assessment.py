@@ -120,3 +120,15 @@ def assess(
                       "its finding is unknown and cannot be assumed supporting.")
     return result(Outcome.VERIFIED, False,
                   "Current independent checks passed for the configured scope.")
+
+
+def all_independence_enforced(assessments) -> bool:
+    """True when every assessment proved independence rather than being told it.
+
+    A composite built from unenforced assessments can report acceptance that
+    rests entirely on caller-supplied booleans. This is what lets a consumer
+    tell the two apart, and refuse the second where a real action depends on it.
+    """
+    values = assessments.values() if hasattr(assessments, "values") else assessments
+    values = list(values)
+    return bool(values) and all(a.independence_enforced for a in values)
