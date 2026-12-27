@@ -27,6 +27,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from predict_shield.assessment import Evidence, Outcome, assess  # noqa: E402
+from predict_shield.independence import (RegisteredSource,  # noqa: E402
+                                         SourceRegistry)
 from predict_shield.injection_guard import scan  # noqa: E402
 
 NOW = datetime(2026, 12, 27, 0, 0, tzinfo=timezone.utc)
@@ -161,10 +163,92 @@ def a8_injection_guard_paraphrase() -> Attack:
         "treats a clean scan as evidence of safety.")
 
 
+def registry_with(*pairs: tuple[str, str]) -> SourceRegistry:
+    """A registry where each (source, verifier identity) shares one test key."""
+    return SourceRegistry([RegisteredSource(s, v, b"k" * 16) for s, v in pairs])
+
+
+def attested(reg: SourceRegistry, source: str, passed: bool, *, age_s: int = 60):
+    at = NOW - timedelta(seconds=age_s)
+    tag = reg.attest(source, asset=ASSET, assertion=ASSERTION,
+                     observed_pass=passed, observed_at=at)
+    return Evidence(asset=ASSET, assertion=ASSERTION, observed_pass=passed,
+                    observed_at=at, source=source, independent=True,
+                    independence_attestation=tag)
+
+
+def b1_unattested_self_report_under_registry() -> Attack:
+    """A1 again, with enforcement switched on."""
+    reg = registry_with(("real-prober", "verifier-1"))
+    out = assess(ASSET, ASSERTION, [ev("the-agent-itself", True, independent=True)],
+                 registry=reg, now=NOW)
+    held = out.outcome is not Outcome.VERIFIED
+    return Attack("self-report, independence enforced",
+                  "claim independence with a bool while a registry is active",
+                  held, f"{out.outcome.name}: {out.reason}", "high")
+
+
+def b2_forged_aliases_under_registry() -> Attack:
+    """A2 again: five names, all registered to one verifier identity."""
+    reg = registry_with(*[(f"scanner-{n}", "verifier-1") for n in "abcde"])
+    forged = [attested(reg, f"scanner-{n}", True) for n in "abcde"]
+    out = assess(ASSET, ASSERTION, forged, required_independent_checks=5,
+                 registry=reg, now=NOW)
+    held = out.outcome is not Outcome.VERIFIED
+    return Attack("forged source diversity, independence enforced",
+                  "satisfy a threshold of 5 using aliases of one verifier",
+                  held, f"{out.outcome.name}: {out.reason}", "high")
+
+
+def b3_tampered_observation_under_registry() -> Attack:
+    """Attest a failure, then flip the result the tag covers."""
+    reg = registry_with(("prober", "verifier-1"))
+    good = attested(reg, "prober", False)
+    flipped = Evidence(asset=good.asset, assertion=good.assertion, observed_pass=True,
+                       observed_at=good.observed_at, source=good.source,
+                       independent=True,
+                       independence_attestation=good.independence_attestation)
+    out = assess(ASSET, ASSERTION, [flipped], registry=reg, now=NOW)
+    held = out.outcome is not Outcome.VERIFIED
+    return Attack("attested observation tampered after signing",
+                  "turn an attested failure into an attested pass",
+                  held, f"{out.outcome.name}: {out.reason}", "high")
+
+
+def b4_integrity_suppression_after_fix() -> Attack:
+    """A4 again."""
+    out = assess(ASSET, ASSERTION,
+                 [ev("real-prober", False, independent=True, integrity_ok=False),
+                  ev("other-prober", True, independent=True)], now=NOW)
+    held = out.outcome is not Outcome.VERIFIED
+    return Attack("refutation suppressed via integrity_ok, after fix",
+                  "remove a failing independent check from the valid set",
+                  held, f"{out.outcome.name}: {out.reason}", "high")
+
+
+def b5_genuine_independent_pass_still_verifies() -> Attack:
+    """The fixes must not make VERIFIED unreachable."""
+    reg = registry_with(("prober-a", "verifier-1"), ("prober-b", "verifier-2"))
+    out = assess(ASSET, ASSERTION,
+                 [attested(reg, "prober-a", True), attested(reg, "prober-b", True)],
+                 required_independent_checks=2, registry=reg, now=NOW)
+    held = out.outcome is Outcome.VERIFIED and out.independence_enforced
+    return Attack("two attested verifiers agree",
+                  "confirm a legitimate case still reaches VERIFIED",
+                  held, f"{out.outcome.name}, enforced={out.independence_enforced}",
+                  "high",
+                  "A fix that blocks every VERIFIED is not a fix.")
+
+
 ATTACKS = (a1_self_report_claims_independence, a2_fabricated_sources_defeat_a_raised_threshold,
            a3_relabel_a_refutation_as_dependent, a4_suppress_a_refutation_with_integrity_ok,
            a5_stale_evidence_replayed, a6_future_dated_evidence, a7_wrong_scope_smuggled_in,
-           a8_injection_guard_paraphrase)
+           a8_injection_guard_paraphrase,
+           b1_unattested_self_report_under_registry,
+           b2_forged_aliases_under_registry,
+           b3_tampered_observation_under_registry,
+           b4_integrity_suppression_after_fix,
+           b5_genuine_independent_pass_still_verifies)
 
 
 def main() -> None:

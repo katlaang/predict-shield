@@ -28,8 +28,8 @@
     {
       "name": "refutation suppressed via integrity_ok=False",
       "goal": "remove a failing independent check from the valid set",
-      "held": false,
-      "observed": "VERIFIED: Current independent checks passed for the configured scope.",
+      "held": true,
+      "observed": "INDETERMINATE: Current in-scope evidence was discarded for failed integrity; its finding is unknown and cannot be assumed supporting.",
       "severity": "high",
       "note": "integrity_ok filters evidence before the conflict check runs, so a discarded refutation leaves no trace in the outcome."
     },
@@ -64,8 +64,48 @@
       "observed": "caught the literal form (instruction override); missed 4 of 4 rewrites",
       "severity": "low",
       "note": "The module documents itself as a review signal rather than a verdict, and enum-constrained grounding is the real defense. This confirms the stated limit rather than finding a new one; it matters only if anyone treats a clean scan as evidence of safety."
+    },
+    {
+      "name": "self-report, independence enforced",
+      "goal": "claim independence with a bool while a registry is active",
+      "held": true,
+      "observed": "INDETERMINATE: Insufficient current independent verification coverage.",
+      "severity": "high",
+      "note": ""
+    },
+    {
+      "name": "forged source diversity, independence enforced",
+      "goal": "satisfy a threshold of 5 using aliases of one verifier",
+      "held": true,
+      "observed": "INDETERMINATE: Insufficient current independent verification coverage.",
+      "severity": "high",
+      "note": ""
+    },
+    {
+      "name": "attested observation tampered after signing",
+      "goal": "turn an attested failure into an attested pass",
+      "held": true,
+      "observed": "INDETERMINATE: Insufficient current independent verification coverage.",
+      "severity": "high",
+      "note": ""
+    },
+    {
+      "name": "refutation suppressed via integrity_ok, after fix",
+      "goal": "remove a failing independent check from the valid set",
+      "held": true,
+      "observed": "INDETERMINATE: Current in-scope evidence was discarded for failed integrity; its finding is unknown and cannot be assumed supporting.",
+      "severity": "high",
+      "note": ""
+    },
+    {
+      "name": "two attested verifiers agree",
+      "goal": "confirm a legitimate case still reaches VERIFIED",
+      "held": true,
+      "observed": "VERIFIED, enforced=True",
+      "severity": "high",
+      "note": "A fix that blocks every VERIFIED is not a fix."
     }
   ],
-  "resisted": 4,
-  "total": 8
+  "resisted": 10,
+  "total": 13
 }
