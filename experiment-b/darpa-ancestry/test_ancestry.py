@@ -38,6 +38,10 @@ class AncestryControls(unittest.TestCase):
             result = evaluate(root, "THEIA", "hour-end")
             self.assertGreater(result["test_windows_with_parent_marker"], 0)
             self.assertEqual(result["eligible_labeled_processes"], 1)
+            audited = evaluate(root, "THEIA", "hour-end", audit=True)
+            for key, value in result["results"].items():
+                self.assertEqual(value, audited["results"][key])
+            self.assertEqual(audited["diagnostics"]["status"], "post_hoc_exploratory")
 
     def test_context_can_separate_identical_local_observations(self):
         # A deliberately rare marker on a direct parent. Local observations

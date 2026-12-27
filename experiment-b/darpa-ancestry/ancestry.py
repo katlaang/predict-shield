@@ -49,7 +49,7 @@ class Links:
                 float(any(markers[1:])), float(len(markers))]
 
 
-def evaluate(data, name, boundary="hour-end"):
+def evaluate(data, name, boundary="hour-end", audit=False):
     paths = [data / f"{name}_E3_event_table.parquet",
              data / f"{name}_E3_process_node_table.parquet",
              data / f"{name.lower()}_labels.csv"]
@@ -130,6 +130,21 @@ def evaluate(data, name, boundary="hour-end"):
     ids = uuid[test_idx]
     eligible = set(ids) & positive
     hours, sources = hr[test_idx], src[test_idx]
+    diagnostics = None
+    if audit:
+        from sklearn.metrics import roc_auc_score
+        y = np.array([u in positive for u in ids])
+        train_labels = np.array([u in positive for u in uuid[train_idx]])
+        diagnostics = {
+            "status": "post_hoc_exploratory",
+            "train_labeled_windows": int(train_labels.sum()),
+            "test_labeled_windows": int(y.sum()),
+            "parent_marker_fraction_labeled": float(context[test_idx,1][y].mean()) if y.any() else None,
+            "parent_marker_fraction_unknown": float(context[test_idx,1][~y].mean()) if (~y).any() else None,
+            "methods": {},
+        }
+        # Diagnostic only. The boost was chosen after inspecting this dataset.
+        scores["marker_boosted_rule_diagnostic"] = scores["rule"] + 100*context[test_idx,1]
     results = {}
     for key, score in scores.items():
         order = np.lexsort((sources,-score,hours))
@@ -138,9 +153,16 @@ def evaluate(data, name, boundary="hour-end"):
         offsets = np.maximum.accumulate(np.where(starts,np.arange(len(order)),0))
         selected = order[(np.arange(len(order))-offsets)<10]
         hits = set(ids[selected]) & positive
+        if audit:
+            diagnostics["methods"][key] = {
+                "window_label_proxy_auc": float(roc_auc_score(y, score)) if y.any() and (~y).any() else None,
+                "selected_labeled_windows": int(y[selected].sum()),
+                "selected_distinct_processes": len(set(ids[selected])),
+                "selected_distinct_labeled_processes": len(hits),
+            }
         results[key] = {"reviewed_windows":len(selected),"labeled_processes_hit":len(hits),
                          "coverage":len(hits)/len(eligible) if eligible else None}
-    return {"dataset":name, "input_sha256":{p.name:digest(p) for p in paths},
+    result = {"dataset":name, "input_sha256":{p.name:digest(p) for p in paths},
             "context_boundary":boundary,
             "versions":{"python":platform.python_version(),"duckdb":duckdb.__version__,
                         "numpy":np.__version__,"scikit_learn":sklearn.__version__},
@@ -153,6 +175,9 @@ def evaluate(data, name, boundary="hour-end"):
             "labeled_test_windows_with_parent":int(sum(u in positive and bool(v)
                 for u,v in zip(ids,context[test_idx,0]))),
             "results":results}
+    if audit:
+        result["diagnostics"] = diagnostics
+    return result
 
 
 def main():
@@ -160,10 +185,11 @@ def main():
     p.add_argument("--data",type=Path,required=True)
     p.add_argument("--output",type=Path,required=True)
     p.add_argument("--boundary", choices=("hour-start","hour-end"), default="hour-end")
+    p.add_argument("--audit", action="store_true", help="Add post hoc diagnostics")
     args=p.parse_args()
     result=[]
     for name in ("THEIA","CADETS"):
-        result.append(evaluate(args.data,name,args.boundary))
+        result.append(evaluate(args.data,name,args.boundary,args.audit))
         args.output.write_text(json.dumps(result,indent=2)+"\n")
         print(name,json.dumps(result[-1]["results"]),flush=True)
 

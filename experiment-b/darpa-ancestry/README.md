@@ -36,3 +36,17 @@ python experiment-b/darpa-ancestry/ancestry.py --data /tmp/darpa-data --boundary
 ```
 
 The checked-in JSON records input hashes, versions, boundaries and counts. Two local hour-end runs produced identical JSON. The GitHub Actions workflow is configured to run both boundaries and upload results after a pull request or manual dispatch. Hosted execution has not yet been verified.
+
+## Post hoc scoring audit
+
+After observing the ablation, we inspected the relationship between the parent marker and process labels. This is exploratory analysis of the same test data. The marker-boosted rule adds 100 to the fixed score when the parent marker is present. Its weight was chosen after examining the data. It is not a validated improvement.
+
+On CADETS, the parent marker appeared in 855/1,720 labeled process-hours (49.71%) and 27,177/173,177 unlabeled process-hours (15.69%). One-hop forest window-label proxy AUC was 0.9567 versus 0.9531 for the local forest, while distinct labeled-process coverage was 121/1,428 versus 139/1,428. AUC uses process membership as a proxy label for every hour and is not attack-event AUC. The marker-boosted rule selected 184 distinct labeled processes on CADETS versus 142 for the fixed rule. On THEIA it selected 1 versus 4 for the fixed rule. These results do not justify a general improvement claim.
+
+Run the audit with
+
+```bash
+python experiment-b/darpa-ancestry/ancestry.py --data /tmp/darpa-data --boundary hour-end --audit --output /tmp/audit.json
+```
+
+The audit does not alter the original model fitting. Its extra diagnostic ranking and metrics are written separately under `diagnostics` and `results`. The original hour-end results remain in `results-hour-end.json`.
