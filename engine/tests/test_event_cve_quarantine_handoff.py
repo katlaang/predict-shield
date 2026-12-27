@@ -85,7 +85,7 @@ class ReadbackVerifier:
             private_key=self.key, verifier_id=self.verifier_id, target_id=target_id,
             change_digest=change_digest, challenge=challenge,
             outcome=Outcome.VERIFIED if ok else Outcome.NOT_VERIFIED,
-            reason="file readback", observed_at=NOW)
+            reason="file readback", observed_at=datetime.now(timezone.utc))
 
 
 class SignedHandoffTests(unittest.TestCase):
@@ -248,7 +248,7 @@ class SignedHandoffTests(unittest.TestCase):
         def fails(**kw):
             return sign_verification(private_key=self.verifier_key, verifier_id="verifier",
                                      outcome=Outcome.NOT_VERIFIED, reason="probe failed",
-                                     observed_at=NOW, **kw)
+                                     observed_at=datetime.now(timezone.utc), **kw)
         rec = self.go(expected=p, approval=self.approve(p), verifier=fails)
         self.assertEqual(rec["status"], "ROLLED_BACK")
         self.assertTrue(rec["restored_to_snapshot"])
@@ -362,7 +362,7 @@ class SignedHandoffTests(unittest.TestCase):
             observed_at=NOW)
         rec = self.go(expected=p, approval=self.approve(p), verifier=lambda **kw: old)
         self.assertEqual(rec["status"], "ROLLED_BACK")
-        self.assertIn("different change or dispatch", rec["verification_reason"])
+        self.assertIn("different change or execution", rec["verification_reason"])
 
     def test_verifier_error_rolls_back(self):
         p = self.preview()
@@ -424,7 +424,7 @@ class SignedHandoffTests(unittest.TestCase):
                 gate()
                 return sign_verification(private_key=self.verifier_key,
                                          verifier_id="verifier", outcome=first_outcome,
-                                         reason="A", observed_at=NOW, **kw)
+                                         reason="A", observed_at=datetime.now(timezone.utc), **kw)
             rec = self.go(case=self.case("change-A"), expected=p_a,
                            approval=appr_a, verifier=verifier)
             results.put(("A", rec["status"], time.monotonic()))
@@ -484,7 +484,7 @@ class SignedHandoffTests(unittest.TestCase):
                 release.wait(20)
                 return sign_verification(private_key=self.verifier_key,
                                          verifier_id="verifier", outcome=Outcome.VERIFIED,
-                                         reason="ok", observed_at=NOW, **kw)
+                                         reason="ok", observed_at=datetime.now(timezone.utc), **kw)
             self.go(expected=p, approval=approval, verifier=verifier)
 
         proc = ctx.Process(target=holder)

@@ -40,6 +40,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "engine"))
+sys.path.insert(0, str(ROOT / "experiment-b"))
+from lab_signed_verification import apply_lab_change  # noqa: E402
 sys.path.insert(0, str(HERE))
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: E402
@@ -164,9 +166,9 @@ def run_change(*, name, decision: Decision, paths, front, client, baseline, log,
         return Verification(Outcome.VERIFIED if passed else Outcome.NOT_VERIFIED,
                             "; ".join(reasons) or "verified", seen)
 
-    without = apply_change(plan=plan, spec=spec, target=target, adapter=adapter, verify=verify, audit_log=log)
+    without = apply_lab_change(plan=plan, spec=spec, target=target, adapter=adapter, verify=verify, audit_log=log)
     approval = sign_approval(spec, "lab-approver", datetime.now(timezone.utc) + timedelta(minutes=10), approver[0])
-    record = apply_change(plan=plan, spec=spec, target=target, adapter=adapter, verify=verify, audit_log=log,
+    record = apply_lab_change(plan=plan, spec=spec, target=target, adapter=adapter, verify=verify, audit_log=log,
                           approval=approval, dry_run=False)
     return {"decision": {"action": decision.action, "reasons": decision.reasons}, "paths": list(paths),
             "without_approval": without["status"], "final_status": record["status"],

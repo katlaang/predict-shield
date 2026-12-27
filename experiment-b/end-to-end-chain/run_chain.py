@@ -41,6 +41,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "engine"))
+sys.path.insert(0, str(ROOT / "experiment-b"))
+from lab_signed_verification import apply_lab_change  # noqa: E402
 sys.path.insert(0, str(ROOT / "experiment-b" / "real-script-integrity-pilot"))
 sys.path.insert(0, str(HERE))
 
@@ -361,14 +363,14 @@ def run_incident(lab: Lab, playwright, log: AuditLog, *, case_id: str, channel: 
     target = targets[spec.target_id]
     verify = make_verifier(lab, playwright, expected)
     baseline = lab.served()
-    dry = apply_change(plan=plan, spec=spec, target=target, adapter=adapter, verify=verify, audit_log=log)
+    dry = apply_lab_change(plan=plan, spec=spec, target=target, adapter=adapter, verify=verify, audit_log=log)
     incident["dry_run"] = {"status": dry["status"], "served_unchanged": lab.served() == baseline}
     steps = []
     live.incident(case_id, stage="applying")
     if dry["status"] == "REFUSED" and approver is not None:
         steps.append({"without_approval": dry["status"], "reason": dry["reason"]})
         approval = sign_approval(spec, approver[0], datetime.now(timezone.utc) + timedelta(minutes=10), approver[1])
-        record = apply_change(plan=plan, spec=spec, target=target, adapter=adapter, verify=verify,
+        record = apply_lab_change(plan=plan, spec=spec, target=target, adapter=adapter, verify=verify,
                               audit_log=log, approval=approval, dry_run=False)
     elif dry["status"] == "REFUSED":
         incident["final_status"] = "REFUSED"
@@ -376,7 +378,7 @@ def run_incident(lab: Lab, playwright, log: AuditLog, *, case_id: str, channel: 
         live.incident(case_id, stage="done", final_status="REFUSED")
         return incident
     else:
-        record = apply_change(plan=plan, spec=spec, target=target, adapter=adapter, verify=verify,
+        record = apply_lab_change(plan=plan, spec=spec, target=target, adapter=adapter, verify=verify,
                               audit_log=log, dry_run=False)
     incident["approval_steps"] = steps
     incident["applied_action"] = action

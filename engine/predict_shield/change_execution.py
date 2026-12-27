@@ -35,15 +35,17 @@ import hmac
 import json
 import os
 import re
+import secrets
 import subprocess
 import tempfile
 import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Protocol
+from typing import Callable, Mapping, Protocol
 
 from .assessment import Outcome
+from .verification_attestation import check_verification, valid_verifier_keys
 
 ENVIRONMENTS = ("lab", "staging", "production")
 
@@ -385,10 +387,15 @@ def _authorize(plan: dict, spec: ChangeSpec, target: RegisteredTarget, approval:
 
 
 def apply_change(*, plan: dict, spec: ChangeSpec, target: RegisteredTarget, adapter: TargetAdapter,
-                 verify: Callable[[], Verification], audit_log: AuditLog,
+                 verify: Callable[..., object], audit_log: AuditLog,
+                 verifier_keys: Mapping[str, str] | None = None,
                  approval: dict | None = None, dry_run: bool = True,
                  now: datetime | None = None) -> dict:
-    """Run one gated change to completion. Returns the final record."""
+    """Apply only with registered verification authority.
+
+    After activation, verify receives a fresh challenge, change digest and
+    target ID and must return a signed attestation for that execution.
+    """
     now = now or datetime.now(timezone.utc)
     target.validate()
     if spec.target_id != target.target_id:
@@ -401,6 +408,10 @@ def apply_change(*, plan: dict, spec: ChangeSpec, target: RegisteredTarget, adap
     except (PermissionError, ValueError) as exc:
         return audit_log.append(dict(base, status="REFUSED", reason=str(exc)))
     base["authority"] = authority
+    if not dry_run and not valid_verifier_keys(verifier_keys):
+        return audit_log.append(dict(base, status="REFUSED",
+                                     reason="Registered verification keys required"))
+    trusted_keys = dict(verifier_keys) if verifier_keys else {}
     current = adapter.read()
     diff = "".join(difflib.unified_diff(current.splitlines(True), spec.new_content.splitlines(True),
                                         "current", "proposed"))
@@ -427,13 +438,17 @@ def apply_change(*, plan: dict, spec: ChangeSpec, target: RegisteredTarget, adap
             return audit_log.append(dict(base, status="ACTIVATION_FAILED_RESTORED", reason=str(exc),
                                          restored=_sha256(adapter.read().encode()) == snapshot_sha))
         audit_log.append(dict(base, status="APPLIED_PENDING_VERIFICATION", diff=diff))
+    challenge = secrets.token_hex(32)
+    issued_at = datetime.now(timezone.utc)
+    base["verification_challenge"] = challenge
     try:
-        verification = verify()
-        if (not isinstance(verification, Verification)
-                or not isinstance(verification.outcome, Outcome)
-                or not isinstance(verification.reason, str)
-                or not isinstance(verification.detail, dict)):
-            raise TypeError("verification callback did not return a valid Verification")
+        attestation = verify(challenge=challenge, change_digest=spec.digest(),
+                             target_id=target.target_id)
+        checked = check_verification(attestation, trusted_keys,
+                                     target_id=target.target_id,
+                                     change_digest=spec.digest(),
+                                     challenge=challenge, issued_at=issued_at)
+        verification = Verification(checked.outcome, checked.reason, checked.detail)
     except Exception as exc:
         # A verifier or its audit persistence may fail *after* activation.
         # Such failures cannot suppress rollback. Avoid attacker data in error log.

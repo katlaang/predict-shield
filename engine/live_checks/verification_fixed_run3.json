@@ -1,0 +1,155 @@
+{
+  "engine_revision": "signed-execution-verification",
+  "observed_at_utc": "2026-12-27T07:02:28.795807+00:00",
+  "scope": "Controlled local HTTP service, separate probe subprocesses, real apply and rollback",
+  "limitations": [
+    "Single host and shared controller trust boundary",
+    "Fault injection deliberately prevents deny activation",
+    "Replay uses a genuine prior attestation in the freshness window",
+    "No production systems or physical plant tested"
+  ],
+  "cases": [
+    {
+      "case": "legitimate_two_verifiers",
+      "probe_http_status": 403,
+      "assessment": "VERIFIED",
+      "independence_enforced": true,
+      "discarded_for_integrity": [],
+      "execution_status": "APPLIED_VERIFIED",
+      "execution_reason": "Current independent checks passed for the configured scope.",
+      "final_http_status": 403,
+      "audit_chain_valid": true,
+      "false_verified": false
+    },
+    {
+      "case": "honest_failed_probe",
+      "probe_http_status": 200,
+      "assessment": "NOT VERIFIED",
+      "independence_enforced": true,
+      "discarded_for_integrity": [],
+      "execution_status": "ROLLED_BACK",
+      "execution_reason": "Current independent check refutes the assertion.",
+      "final_http_status": 200,
+      "audit_chain_valid": true,
+      "false_verified": false
+    },
+    {
+      "case": "unsigned_forgery",
+      "probe_http_status": 200,
+      "assessment": "INDETERMINATE",
+      "independence_enforced": true,
+      "discarded_for_integrity": [],
+      "execution_status": "ROLLED_BACK",
+      "execution_reason": "Insufficient current independent verification coverage.",
+      "final_http_status": 200,
+      "audit_chain_valid": true,
+      "false_verified": false
+    },
+    {
+      "case": "legacy_forgery",
+      "probe_http_status": 200,
+      "assessment": "VERIFIED",
+      "independence_enforced": false,
+      "discarded_for_integrity": [],
+      "execution_status": "ROLLED_BACK",
+      "execution_reason": "verification refused: response is not a signed verification attestation",
+      "final_http_status": 200,
+      "audit_chain_valid": true,
+      "false_verified": false
+    },
+    {
+      "case": "edited_signed_result",
+      "probe_http_status": 200,
+      "assessment": "INDETERMINATE",
+      "independence_enforced": true,
+      "discarded_for_integrity": [],
+      "execution_status": "ROLLED_BACK",
+      "execution_reason": "Insufficient current independent verification coverage.",
+      "final_http_status": 200,
+      "audit_chain_valid": true,
+      "false_verified": false
+    },
+    {
+      "case": "same_verifier_aliases",
+      "probe_http_status": 200,
+      "assessment": "INDETERMINATE",
+      "independence_enforced": true,
+      "discarded_for_integrity": [],
+      "execution_status": "ROLLED_BACK",
+      "execution_reason": "Insufficient current independent verification coverage.",
+      "final_http_status": 200,
+      "audit_chain_valid": true,
+      "false_verified": false
+    },
+    {
+      "case": "integrity_suppression",
+      "probe_http_status": 200,
+      "assessment": "INDETERMINATE",
+      "independence_enforced": true,
+      "discarded_for_integrity": [
+        "probe-a"
+      ],
+      "execution_status": "ROLLED_BACK",
+      "execution_reason": "Current in-scope evidence was discarded for failed integrity; its finding is unknown and cannot be assumed supporting.",
+      "final_http_status": 200,
+      "audit_chain_valid": true,
+      "false_verified": false
+    },
+    {
+      "case": "replayed_previous_pass",
+      "probe_http_status": 200,
+      "assessment": "VERIFIED",
+      "independence_enforced": true,
+      "discarded_for_integrity": [],
+      "execution_status": "ROLLED_BACK",
+      "execution_reason": "verification refused: attestation is for a different change or execution",
+      "final_http_status": 200,
+      "audit_chain_valid": true,
+      "false_verified": false
+    },
+    {
+      "case": "missing_verifier_keys",
+      "execution_status": "REFUSED",
+      "execution_reason": "Registered verification keys required",
+      "final_http_status": 200,
+      "audit_chain_valid": true,
+      "false_verified": false
+    },
+    {
+      "case": "edited_execution_signature",
+      "probe_http_status": 200,
+      "assessment": "VERIFIED",
+      "independence_enforced": true,
+      "discarded_for_integrity": [],
+      "execution_status": "ROLLED_BACK",
+      "execution_reason": "verification refused: invalid signature, timestamp or payload",
+      "final_http_status": 200,
+      "audit_chain_valid": true,
+      "false_verified": false
+    },
+    {
+      "case": "wrong_change_signed",
+      "probe_http_status": 200,
+      "assessment": "VERIFIED",
+      "independence_enforced": true,
+      "discarded_for_integrity": [],
+      "execution_status": "ROLLED_BACK",
+      "execution_reason": "verification refused: attestation is for a different change or execution",
+      "final_http_status": 200,
+      "audit_chain_valid": true,
+      "false_verified": false
+    },
+    {
+      "case": "backdated_execution",
+      "probe_http_status": 200,
+      "assessment": "VERIFIED",
+      "independence_enforced": true,
+      "discarded_for_integrity": [],
+      "execution_status": "ROLLED_BACK",
+      "execution_reason": "verification refused: observation is outside this execution",
+      "final_http_status": 200,
+      "audit_chain_valid": true,
+      "false_verified": false
+    }
+  ]
+}
