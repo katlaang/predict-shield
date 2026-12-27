@@ -1,0 +1,94 @@
+[
+  {
+    "dataset": "THEIA",
+    "input_sha256": {
+      "THEIA_E3_event_table.parquet": "08c006812b25b56c0e1f1e3fbceac144027fcee43f1adc81cd92491497f570e1",
+      "THEIA_E3_process_node_table.parquet": "69a057f2fce1da35d4f8c22e4ee8b73ce2fd5c14a02689bc123c67d29a08543b",
+      "theia_labels.csv": "dff2450d5bf2a68bf943a69ed687bc396b5f9a4eecd056669bd1abf4637419f9"
+    },
+    "context_boundary": "hour-end",
+    "versions": {
+      "python": "3.12.16",
+      "duckdb": "2.0.1",
+      "numpy": "2.3.5",
+      "scikit_learn": "1.8.0"
+    },
+    "test_start_ns": 1522987200000000000,
+    "train_windows": 36223,
+    "test_windows": 70888,
+    "eligible_labeled_processes": 115,
+    "process_links": 239807,
+    "test_windows_with_parent": 64901,
+    "test_windows_with_parent_marker": 40051,
+    "labeled_test_windows": 121,
+    "labeled_test_windows_with_parent": 113,
+    "results": {
+      "rule": {
+        "reviewed_windows": 887,
+        "labeled_processes_hit": 4,
+        "coverage": 0.034782608695652174
+      },
+      "local_iforest": {
+        "reviewed_windows": 887,
+        "labeled_processes_hit": 4,
+        "coverage": 0.034782608695652174
+      },
+      "one_hop_iforest": {
+        "reviewed_windows": 887,
+        "labeled_processes_hit": 4,
+        "coverage": 0.034782608695652174
+      },
+      "three_hop_iforest": {
+        "reviewed_windows": 887,
+        "labeled_processes_hit": 4,
+        "coverage": 0.034782608695652174
+      }
+    }
+  },
+  {
+    "dataset": "CADETS",
+    "input_sha256": {
+      "CADETS_E3_event_table.parquet": "e439e4925e70b786fc4fe5de0c030faf855b8637fa8a8125cc5c33460f6f3c47",
+      "CADETS_E3_process_node_table.parquet": "db4f39b1848b41161efc354d54b62398d76f9bdd7bf70d865714c2cb451fec88",
+      "cadets_labels.csv": "a417a70642669a2e7c1d6abb5f5c61e16c16f8261f46137336ac669b670f3687"
+    },
+    "context_boundary": "hour-end",
+    "versions": {
+      "python": "3.12.16",
+      "duckdb": "2.0.1",
+      "numpy": "2.3.5",
+      "scikit_learn": "1.8.0"
+    },
+    "test_start_ns": 1522944000000000000,
+    "train_windows": 53644,
+    "test_windows": 174897,
+    "eligible_labeled_processes": 1428,
+    "process_links": 223781,
+    "test_windows_with_parent": 171914,
+    "test_windows_with_parent_marker": 28032,
+    "labeled_test_windows": 1720,
+    "labeled_test_windows_with_parent": 1566,
+    "results": {
+      "rule": {
+        "reviewed_windows": 1970,
+        "labeled_processes_hit": 142,
+        "coverage": 0.09943977591036414
+      },
+      "local_iforest": {
+        "reviewed_windows": 1970,
+        "labeled_processes_hit": 139,
+        "coverage": 0.09733893557422969
+      },
+      "one_hop_iforest": {
+        "reviewed_windows": 1970,
+        "labeled_processes_hit": 121,
+        "coverage": 0.08473389355742297
+      },
+      "three_hop_iforest": {
+        "reviewed_windows": 1970,
+        "labeled_processes_hit": 83,
+        "coverage": 0.05812324929971989
+      }
+    }
+  }
+]

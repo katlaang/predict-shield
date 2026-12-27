@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'experiment-b/darpa-external/**'
+      - 'experiment-b/darpa-ancestry/**'
       - '.github/workflows/darpa-external.yml'
 permissions:
   contents: read
@@ -25,7 +26,16 @@ jobs:
       - name: Score both external datasets
         run: |
           python experiment-b/darpa-external/evaluate.py --data "$RUNNER_TEMP/darpa-data" --temp "$RUNNER_TEMP/duck-temp" --output "$RUNNER_TEMP/results.json"
+      - name: Test ancestry controls
+        run: python -m unittest discover -s experiment-b/darpa-ancestry -p 'test_*.py'
+      - name: Score ancestry ablation
+        run: |
+          for boundary in hour-start hour-end; do
+            python experiment-b/darpa-ancestry/ancestry.py --data "$RUNNER_TEMP/darpa-data" --boundary "$boundary" --output "$RUNNER_TEMP/ancestry-$boundary.json"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: darpa-external-results
-          path: ${{ runner.temp }}/results.json
+          path: |
+            ${{ runner.temp }}/results.json
+            ${{ runner.temp }}/ancestry-*.json
