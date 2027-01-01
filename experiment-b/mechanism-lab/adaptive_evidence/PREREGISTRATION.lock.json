@@ -1,0 +1,24 @@
+{
+  "config": {
+    "count": 1200,
+    "fault_seed": 402371019,
+    "max_rounds": 2,
+    "registry_seed": 932108501,
+    "requests_per_round": 2
+  },
+  "file_sha256": {
+    "../scope.py": "58f56bcb5e1ba0ae69693ce1e1ddff68ce056c447af0f9503d7bbfd4bc674084",
+    "../verifier_scoring.py": "83fb1c773d0aa743ad49b23f50cc739b18369bd0172600a80700e36cb85ce7be",
+    "PREREGISTRATION.md": "0c77c1a69ea8e45df16dcb3c78d15946b13a3a6112764bc346708401c6f74e04",
+    "calibration.json": "3d4c1611870650d65661c80392f2929a68a22a4e49f01fc555832c4d03fe410a",
+    "campaign.py": "143440cac71da589571cafc095eaa07dc0d5e1b4319a513fc9548dd969bb637b",
+    "model.py": "714cefa952ad9f6a110ed4be20c03882b15b0dd3c6485f73e654019aa4f56615",
+    "test_model.py": "93b6e5ee7c0f415871b0dc08762a967b24a00937817e8056e59a5feba8007d37",
+    "worker.py": "4a10a75d92b907361b1c7f13b129f2a396c8a89df6728b355af79de5b011a242"
+  },
+  "input_commitments": {
+    "fault_plans": "88b6e3a3837bff92d0a13a35828f2c346b62ea802664804cb9beeb0c54261984",
+    "registries": "ff28e38ffe29a6f894dc811d08a91c4da9429bc7d337589ab28daaae652e1c3a"
+  },
+  "timeout_seconds": 1.0
+}

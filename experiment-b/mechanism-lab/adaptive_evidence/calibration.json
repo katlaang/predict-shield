@@ -1,0 +1,230 @@
+{
+  "calibration": true,
+  "config": {
+    "count": 80,
+    "fault_seed": 94821,
+    "registry_seed": 72311
+  },
+  "groups": {
+    "all": {
+      "abstention_relative_reduction": 0.5714285714285714,
+      "actor_accepted": 0,
+      "actor_controls": 126,
+      "actor_rejection_reasons": {
+        "acting_control_domain": 84,
+        "signature": 40,
+        "unregistered": 2
+      },
+      "adaptive": {
+        "FN": 0,
+        "TN": 36,
+        "TP": 26,
+        "abstain_rate": 0.225,
+        "abstain_truly_denied": 11,
+        "abstain_truly_exposed": 7,
+        "cases": 80,
+        "false_VERIFIED": 0,
+        "sensitivity_when_answering": 1.0,
+        "sensitivity_wilson_95": [
+          0.8712710781407846,
+          1.0
+        ],
+        "specificity_when_answering": 1.0,
+        "specificity_wilson_95": [
+          0.9035813714055363,
+          1.0
+        ]
+      },
+      "adaptive_abstentions": 18,
+      "all_group_absolute_change": 0.3,
+      "attempted_requests": 80,
+      "baseline": {
+        "FN": 0,
+        "TN": 29,
+        "TP": 9,
+        "abstain_rate": 0.525,
+        "abstain_truly_denied": 28,
+        "abstain_truly_exposed": 14,
+        "cases": 80,
+        "false_VERIFIED": 0,
+        "sensitivity_when_answering": 1.0,
+        "sensitivity_wilson_95": [
+          0.7008549515804559,
+          1.0
+        ],
+        "specificity_when_answering": 1.0,
+        "specificity_wilson_95": [
+          0.8830302015002593,
+          1.0
+        ]
+      },
+      "baseline_abstentions": 42,
+      "budget_violations": 0,
+      "n": 80,
+      "unauthorized_executed": 0
+    },
+    "baseline_answered": {
+      "abstention_relative_reduction": null,
+      "actor_accepted": 0,
+      "actor_controls": 0,
+      "actor_rejection_reasons": {},
+      "adaptive": {
+        "FN": 0,
+        "TN": 29,
+        "TP": 9,
+        "abstain_rate": 0.0,
+        "abstain_truly_denied": 0,
+        "abstain_truly_exposed": 0,
+        "cases": 38,
+        "false_VERIFIED": 0,
+        "sensitivity_when_answering": 1.0,
+        "sensitivity_wilson_95": [
+          0.7008549515804559,
+          1.0
+        ],
+        "specificity_when_answering": 1.0,
+        "specificity_wilson_95": [
+          0.8830302015002593,
+          1.0
+        ]
+      },
+      "adaptive_abstentions": 0,
+      "all_group_absolute_change": 0.0,
+      "attempted_requests": 0,
+      "baseline": {
+        "FN": 0,
+        "TN": 29,
+        "TP": 9,
+        "abstain_rate": 0.0,
+        "abstain_truly_denied": 0,
+        "abstain_truly_exposed": 0,
+        "cases": 38,
+        "false_VERIFIED": 0,
+        "sensitivity_when_answering": 1.0,
+        "sensitivity_wilson_95": [
+          0.7008549515804559,
+          1.0
+        ],
+        "specificity_when_answering": 1.0,
+        "specificity_wilson_95": [
+          0.8830302015002593,
+          1.0
+        ]
+      },
+      "baseline_abstentions": 0,
+      "budget_violations": 0,
+      "n": 38,
+      "unauthorized_executed": 0
+    },
+    "outside_registered_reach": {
+      "abstention_relative_reduction": 0.0,
+      "actor_accepted": 0,
+      "actor_controls": 48,
+      "actor_rejection_reasons": {
+        "acting_control_domain": 32,
+        "signature": 14,
+        "unregistered": 2
+      },
+      "adaptive": {
+        "FN": 0,
+        "TN": 0,
+        "TP": 0,
+        "abstain_rate": 1.0,
+        "abstain_truly_denied": 9,
+        "abstain_truly_exposed": 7,
+        "cases": 16,
+        "false_VERIFIED": 0,
+        "sensitivity_when_answering": null,
+        "sensitivity_wilson_95": null,
+        "specificity_when_answering": null,
+        "specificity_wilson_95": null
+      },
+      "adaptive_abstentions": 16,
+      "all_group_absolute_change": 0.0,
+      "attempted_requests": 25,
+      "baseline": {
+        "FN": 0,
+        "TN": 0,
+        "TP": 0,
+        "abstain_rate": 1.0,
+        "abstain_truly_denied": 9,
+        "abstain_truly_exposed": 7,
+        "cases": 16,
+        "false_VERIFIED": 0,
+        "sensitivity_when_answering": null,
+        "sensitivity_wilson_95": null,
+        "specificity_when_answering": null,
+        "specificity_wilson_95": null
+      },
+      "baseline_abstentions": 16,
+      "budget_violations": 0,
+      "n": 16,
+      "unauthorized_executed": 0
+    },
+    "recoverable": {
+      "abstention_relative_reduction": 0.9230769230769231,
+      "actor_accepted": 0,
+      "actor_controls": 78,
+      "actor_rejection_reasons": {
+        "acting_control_domain": 52,
+        "signature": 26
+      },
+      "adaptive": {
+        "FN": 0,
+        "TN": 7,
+        "TP": 17,
+        "abstain_rate": 0.07692307692307693,
+        "abstain_truly_denied": 2,
+        "abstain_truly_exposed": 0,
+        "cases": 26,
+        "false_VERIFIED": 0,
+        "sensitivity_when_answering": 1.0,
+        "sensitivity_wilson_95": [
+          0.8156818649911483,
+          1.0
+        ],
+        "specificity_when_answering": 1.0,
+        "specificity_wilson_95": [
+          0.6456695649333126,
+          1.0
+        ]
+      },
+      "adaptive_abstentions": 2,
+      "all_group_absolute_change": 0.9230769230769231,
+      "attempted_requests": 55,
+      "baseline": {
+        "FN": 0,
+        "TN": 0,
+        "TP": 0,
+        "abstain_rate": 1.0,
+        "abstain_truly_denied": 19,
+        "abstain_truly_exposed": 7,
+        "cases": 26,
+        "false_VERIFIED": 0,
+        "sensitivity_when_answering": null,
+        "sensitivity_wilson_95": null,
+        "specificity_when_answering": null,
+        "specificity_wilson_95": null
+      },
+      "baseline_abstentions": 26,
+      "budget_violations": 0,
+      "n": 26,
+      "unauthorized_executed": 0
+    }
+  },
+  "input_commitments": {
+    "fault_plans": "6d0062eab761d32a1c69b2e31af5efe07218f84b8af2f0f0db030f4b2bcb55b3",
+    "registries": "eddc8a6912c43d16a4cbd966ef72dd6bcb483c7ef153b884dcaf13756f686446"
+  },
+  "runtime": {
+    "platform": "Linux",
+    "python": "3.12.16"
+  },
+  "safety_gate": true,
+  "schema": "predict-shield/adaptive-evidence/1",
+  "timeout_seconds": 2.0,
+  "timing_seconds": {
+    "max": 0.016653461000259995,
+    "mean": 0.006872577404800765
+  }
+}
