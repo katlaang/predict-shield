@@ -24,6 +24,7 @@ HERE = Path(__file__).resolve().parent
 LOCK = HERE / "PREREGISTRATION.lock.json"
 CALIBRATION = HERE / "calibration.json"
 SCORED = HERE / "results.json"
+ARCHIVED_SCORED = HERE / "results.json.gz"
 CONFIG = {"count": 1200, "registry_seed": 932108501, "fault_seed": 402371019,
           "max_rounds": m.MAX_ROUNDS, "requests_per_round": m.PER_ROUND}
 CAL_CONFIG = {"count": 80, "registry_seed": 72311, "fault_seed": 94821}
@@ -241,6 +242,8 @@ def main():
                          timeout_seconds=timeout, file_sha256=hashes()))
         print("Frozen input and code commitments:", LOCK)
     else:
+        if SCORED.exists() or ARCHIVED_SCORED.exists():
+            raise SystemExit("Scored results already exist (including archive); preserve first run")
         if not args.prereg_commit or not __import__("re").fullmatch("[0-9a-f]{40}", args.prereg_commit):
             raise SystemExit("A published preregistration commit SHA is required")
         lock = json.loads(LOCK.read_text())
@@ -249,8 +252,6 @@ def main():
         _, _, input_hashes = commitments(CONFIG)
         if input_hashes != lock["input_commitments"]:
             raise SystemExit("Input commitments changed")
-        if SCORED.exists():
-            raise SystemExit("Scored results already exist; preserve first run")
         report = run(CONFIG, lock["timeout_seconds"], False)
         report["preregistration_commit"] = args.prereg_commit
         write(SCORED, report)

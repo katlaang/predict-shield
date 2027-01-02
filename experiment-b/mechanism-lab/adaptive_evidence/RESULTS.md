@@ -1,6 +1,6 @@
 # Bounded evidence acquisition: registered simulation results
 
-First scored run: January 1, 2027. Protocol published before scoring at [74cec1a](https://github.com/katlaang/predict-shield/commit/74cec1a2e04d900d49c7ce19a134fadd0a5d524a). The public commit tree and all eight locked implementation/protocol file hashes were checked before invoking the scored run. No calibration or scoring protocol files were altered. The run used Python 3.12.16 on Linux; N = 1,200 claims, the previously frozen registry and fault-plan hashes, a one-second acquisition deadline, and two rounds of at most two requests each.
+First scored run: January 1, 2027. Protocol published before scoring at [74cec1a](https://github.com/katlaang/predict-shield/commit/74cec1a2e04d900d49c7ce19a134fadd0a5d524a). The public commit tree and all eight locked implementation/protocol file hashes were checked before invoking the scored run. No calibration or scoring protocol files were altered before the first scored run. See [post-run review](POST_RUN_REVIEW.md) for the subsequently added archive-preservation guard and unchanged historical lock. The run used Python 3.12.16 on Linux; N = 1,200 claims, the previously frozen registry and fault-plan hashes, a one-second acquisition deadline, and two rounds of at most two requests each.
 
 ## Registration provenance and study boundary
 
