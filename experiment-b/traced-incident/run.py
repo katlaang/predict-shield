@@ -312,7 +312,13 @@ def case_contained(trace: CaseTrace, asset: dict, *, adapter, base, keys, root,
         raise RuntimeError("Persistent change audit chain is invalid")
     if not audit_path.is_file() or not keys_path.is_file():
         raise RuntimeError("Signed audit evidence was not retained")
-    after = (status_of(base, "/admin"), status_of(base, "/health"))
+    # nginx reloads asynchronously after apply or rollback; wait for the
+    # state the result implies, and record what was actually seen otherwise.
+    wanted = (403, 200) if result["status"] == "APPLIED_VERIFIED" else (200, 200)
+    try:
+        after = wait_for(base, wanted)
+    except AssertionError:
+        after = (status_of(base, "/admin"), status_of(base, "/health"))
     r = trace.append("CHANGE_RESULT", {
         "summary": result["status"], "status": result["status"],
         "verification_reason": result.get("verification_reason"),
