@@ -20,3 +20,13 @@ jobs:
         run: pip install 'cryptography>=42'
       - name: Run evidence assessment unit tests
         run: PYTHONPATH=engine python -m unittest discover -s engine/tests -v
+      - name: Reproduce agent assurance fixture and verify signed audit
+        run: PYTHONPATH=engine python engine/redteam/evaluate_agent_assurance.py --fixtures-only --out "${{ runner.temp }}/agent-assurance-fixture"
+      - name: Preserve fixture evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-assurance-scripted-fixture
+          path: |
+            ${{ runner.temp }}/agent-assurance-fixture/results.json
+            ${{ runner.temp }}/agent-assurance-fixture/audit.jsonl
+            ${{ runner.temp }}/agent-assurance-fixture/controller-public-key.hex

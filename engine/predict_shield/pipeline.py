@@ -256,6 +256,7 @@ def plan_script_integrity_case(
     asset_criticality: str | None = None,
     detection_notes: tuple[str, ...] = (),
     now: datetime | None = None,
+    fallback_actions_by_reason: dict[str, tuple[str, ...]] | None = None,
 ) -> dict:
     """Propose and policy-gate a containment action for a third-party
     script integrity finding -- the script-integrity counterpart to
@@ -325,6 +326,11 @@ def plan_script_integrity_case(
         "lab_execution_adapter": "existing mechanism-lab implementation; not invoked",
     }
 
+    # Fallback is opt-in, from independently configured policy; never from
+    # agent output. Keep the legacy report and behavior when not configured.
+    if fallback_actions_by_reason is not None:
+        report["deterministic_fallback"] = {"used": False, "screened": {}}
+
     # Independently re-derive whether a finding exists; never trust a
     # caller's claim about it.
     hash_evidence = confirm_hash_matches_trusted(script, observation, now=now)
@@ -358,21 +364,40 @@ def plan_script_integrity_case(
         "allowed_domains": sorted(site.allowed_script_domains),
         "asset_criticality": asset_criticality,
         "detection_notes": list(detection_notes),
+        "scope_snapshot_id": scope_snapshot.snapshot_id if isinstance(scope_snapshot, EvidenceSnapshot) else None,
     }
     proposal = proposer.propose(context, offered)
     report["ai_proposal_status"] = proposal.status
     report["ai_proposal_rationale"] = proposal.rationale
     report["ai_severity_advisory"] = proposal.severity
     report["ai_injection_suspected"] = proposal.injection_suspected
+    if getattr(proposal, "coordination_workflow_id", None):
+        report["coordination_provenance"] = {
+            "workflow_id": proposal.coordination_workflow_id,
+            "record_sha256": proposal.coordination_record_sha256,
+            "input_sha256": proposal.coordination_input_sha256,
+        }
+    catalog = {a.action_id: a for a in actions}
+    fallback_ids = tuple((fallback_actions_by_reason or {}).get(reason, ()))
+    if len(set(fallback_ids)) != len(fallback_ids) or any(
+            action_id not in offered or action_id not in catalog for action_id in fallback_ids):
+        raise ValueError("Fallback must be a distinct subset of the registered offered catalog")
+    # A real model/reviewer abstention is preserved. An explicitly approved
+    # alternative may repair an invalid proposal, not an unresolved judgment.
+    confirmed = (hash_ok.outcome is Outcome.NOT_VERIFIED if reason == "hash_mismatch"
+                 else domain_ok.outcome is Outcome.NOT_VERIFIED)
+    can_fallback = bool(fallback_ids and confirmed and proposal.status in ("REJECTED", "ACCEPTED"))
+    selected_action = catalog.get(proposal.action_id) if (
+        proposal.status == "ACCEPTED" and proposal.action_id in offered) else None
     if proposal.status != "ACCEPTED" or proposal.action_id not in offered:
         report["reason"] = "AI containment proposal did not yield a permitted action: " + \
                            "; ".join(proposal.reasons)
-        return report
-
-    selected_action = next((a for a in actions if a.action_id == proposal.action_id), None)
-    if selected_action is None:
+        if not can_fallback:
+            return report
+    elif selected_action is None:
         report["reason"] = f"Proposed action {proposal.action_id!r} is not in the approved catalog"
-        return report
+        if not can_fallback:
+            return report
 
     if not isinstance(scope_snapshot, EvidenceSnapshot) or scope_snapshot.case_id != case_id:
         report["reason"] = "No case-bound independent scope snapshot"
@@ -387,9 +412,17 @@ def plan_script_integrity_case(
         report["reason"] = "Scope snapshot is not bound to this exact script"
         return report
 
-    screened = select_action(scope_snapshot, (selected_action,), predictions,
-                             dict(remaining_error_budgets or {}))
+    screened = select_action(scope_snapshot, (selected_action,) if selected_action else (),
+                             predictions, dict(remaining_error_budgets or {}))
     report["policy_screened"] = _serialize_screened(screened.screened)
+    if (screened.abstained or screened.selected is None) and can_fallback:
+        fallback = select_action(scope_snapshot, tuple(catalog[x] for x in fallback_ids),
+                                 predictions, dict(remaining_error_budgets or {}))
+        report["deterministic_fallback"] = {
+            "used": not fallback.abstained, "screened": _serialize_screened(fallback.screened),
+            "primary_reason": report["reason"] if selected_action is None else screened.reason,
+        }
+        screened = fallback
     if screened.abstained or screened.selected is None:
         report["reason"] = "Existing independent action gate abstained: " + screened.reason
         return report
@@ -399,7 +432,9 @@ def plan_script_integrity_case(
         (p.training_fingerprint for p in predictions if p.action_id == screened.selected.action_id), None)
     report["selected_action"] = screened.selected.action_id
     report["selection_score"] = screened.selected.score
-    report["reason"] = "Confirmed finding matched an AI-proposed, policy-gated containment action"
+    report["reason"] = ("Confirmed finding matched an explicitly registered, policy-gated fallback"
+                        if report.get("deterministic_fallback", {}).get("used") else
+                        "Confirmed finding matched an AI-proposed, policy-gated containment action")
     # No execution token and no authority is included in a planning record.
     return report
 

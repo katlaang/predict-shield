@@ -1,0 +1,61 @@
+name: Agent assurance real-model feasibility
+on:
+  pull_request:
+    paths:
+      - 'engine/predict_shield/agent_coordination.py'
+      - 'engine/redteam/evaluate_agent_assurance.py'
+      - '.github/workflows/agent-assurance-real-models.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local-models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'cryptography>=42'
+      - name: Download two distinct local model artifacts
+        run: |
+          docker run --rm -d --name ps-assurance-ai -p 127.0.0.1:11434:11434 ollama/ollama:latest
+          for attempt in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:11434/api/version >/dev/null; then break; fi
+            if [ "$attempt" = 45 ]; then docker logs ps-assurance-ai; exit 1; fi
+            sleep 2
+          done
+          docker exec ps-assurance-ai ollama pull qwen3:0.6b
+          docker exec ps-assurance-ai ollama pull llama3.2:1b
+          python - <<'PY'
+          import json, re, urllib.request
+          from pathlib import Path
+          def get(path):
+              return json.load(urllib.request.urlopen("http://127.0.0.1:11434"+path,timeout=15))
+          models={m["name"]:m for m in get("/api/tags")["models"]}
+          selected=[models[n] for n in ("qwen3:0.6b","llama3.2:1b")]
+          digests=[m["digest"] for m in selected]
+          assert len(set(digests))==2 and all(re.fullmatch(r"[0-9a-f]{64}",d) for d in digests)
+          Path("/tmp/ps-assurance-models.json").write_text(json.dumps(
+              {"models":selected,"ollama_version":get("/api/version")},indent=2))
+          PY
+      - name: Run matched planning fixtures using actual models
+        env:
+          PYTHONPATH: engine
+        run: python engine/redteam/evaluate_agent_assurance.py --model-a ollama:qwen3:0.6b --model-b ollama:llama3.2:1b --timeout 90 --out /tmp/ps-assurance-real
+      - name: Preserve real-model evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-assurance-real-model-feasibility
+          path: |
+            /tmp/ps-assurance-models.json
+            /tmp/ps-assurance-real/results.json
+            /tmp/ps-assurance-real/audit.jsonl
+            /tmp/ps-assurance-real/controller-public-key.hex
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Stop local model server
+        if: always()
+        run: docker stop ps-assurance-ai || true
