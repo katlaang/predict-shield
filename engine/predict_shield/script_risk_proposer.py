@@ -61,6 +61,10 @@ class ScriptRiskProposal(object):
     # tier is a property of the registered action, never of the model's
     # opinion of how serious the finding is.
     severity: str | None = None
+    # Advisory coordination receipt, never an authorization token.
+    coordination_workflow_id: str | None = None
+    coordination_record_sha256: str | None = None
+    coordination_input_sha256: str | None = None
 
 
 class ScriptRiskProposer(Protocol):

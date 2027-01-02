@@ -25,6 +25,7 @@ advisory could achieve.
 """
 from __future__ import annotations
 
+import hashlib
 import math
 import re
 from dataclasses import dataclass
@@ -36,6 +37,19 @@ from .versions import UnsupportedVersion, VersionRange, parse
 
 ACCEPTED, ABSTAINED, REJECTED = "ACCEPTED", "ABSTAINED", "REJECTED"
 MAX_TEXT_CHARS = 6000
+
+
+def _oversize(text: str, reader: str) -> Reading | None:
+    # No positive or negative applicability conclusion can be based on a
+    # silently shortened prose advisory. Structured evidence can be retrieved
+    # separately; never pass an incomplete advisory as the full source.
+    if len(text) > MAX_TEXT_CHARS:
+        digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        return Reading(ABSTAINED, (), reader, (
+            f"advisory incomplete under {MAX_TEXT_CHARS}-character limit; "
+            f"source_chars={len(text)}; source_sha256={digest}; retrieve structured/full evidence",))
+    return None
+
 
 
 @dataclass(frozen=True)
@@ -121,7 +135,8 @@ class _RuleReader:
         raise NotImplementedError
 
     def read(self, text: str, packages: Iterable[str]) -> Reading:
-        text = text[:MAX_TEXT_CHARS]
+        if incomplete := _oversize(text, self.name):
+            return incomplete
         matched = sorted(p for p in set(packages) if self._matches(text, p))
         if not matched:
             return Reading(ABSTAINED, (), self.name, ("no inventory package named in the text",))
@@ -245,7 +260,8 @@ class ModelAdvisoryReader:
         self.model, self.name, self.shortlist_size = model, "model:" + model.name, shortlist_size
 
     def read(self, text: str, packages: Iterable[str]) -> Reading:
-        text = text[:MAX_TEXT_CHARS]
+        if incomplete := _oversize(text, self.name):
+            return incomplete
         signal = scan_for_injection(text)
         if signal.suspected:
             reasons = tuple(f"suspected instruction injection ({label}): {matched!r}"

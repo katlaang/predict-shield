@@ -145,6 +145,7 @@ def load_assets(payload: dict) -> list[dict]:
 def assess(records: list[dict], kev: set[str], assets: list[dict], *,
            observed_at: datetime | None = None) -> dict:
     from .vulnerability_response import Finding, decide
+    from .vulnerability_evidence import normalize_nvd
     now = observed_at or datetime.now(timezone.utc)
     if now.tzinfo is None:
         raise ValueError("Observation timestamp must have timezone")
@@ -191,6 +192,8 @@ def assess(records: list[dict], kev: set[str], assets: list[dict], *,
         "nvd_records_sha256": sha256(records),
         "asset_snapshot_sha256": sha256(assets),
         "findings": findings,
+        "vulnerability_evidence": [normalize_nvd(r, now) for r in sorted(records, key=lambda r: r["id"])
+                                   if r.get("vulnStatus") not in ("Rejected", "REJECTED")],
         "action_executed": False,
         "forecast_model_modified": False,
         "scope": "New and modified NVD CVEs; KEV membership and supplied asset attestations",

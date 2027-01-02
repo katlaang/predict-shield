@@ -30,6 +30,7 @@ directives or markup.
 from __future__ import annotations
 
 import difflib
+import fcntl
 import hashlib
 import hmac
 import json
@@ -195,7 +196,10 @@ class AuditLog:
         return [json.loads(line) for line in self.path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
     def append(self, record: dict) -> dict:
-        with self._lock:
+        # Serialize append across AuditLog instances and processes. Models never
+        # receive this sidecar or an append capability.
+        with self._lock, self.path.with_name(self.path.name + ".lock").open("a+") as lock:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
             sequence, previous, approvals = self._tail_state()
             body = dict(record, sequence=sequence, previous_sha256=previous,
                         recorded_at=datetime.now(timezone.utc).isoformat())
